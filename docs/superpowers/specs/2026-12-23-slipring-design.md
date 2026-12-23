@@ -69,7 +69,8 @@ is git-ignored.
 
 ## Sound
 A faint hum rises during the hold and stops if the hold is abandoned. The ping lands on the white silhouette frame.
-Vanish and arrive have slightly different pitches. Sounds are synthesized to WAV files; the config can point to another
+Vanish is a short hiss into a ringing tone; arrive is a rising sung chime. Both are voice-like
+so Meet's noise cancellation keeps them; it removed the ping in `reference/render3.py`, which these replace. Sounds are synthesized to WAV files; the config can point to another
 file that the user has the rights to use.
 
 ## How it fits together

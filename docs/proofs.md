@@ -12,3 +12,12 @@ Pass: at least 9 of 10 with it on.
 
 Finding: voice came through, ping did not, until noise cancellation was turned off. Meet's filter removes the original ping.
 Next: three reshaped pings, `tools/ping_lab.py`.
+
+### Reshaped sounds, noise cancellation on
+| Sound | Result on the phone |
+|---|---|
+| A low bell | Not heard, or extremely quiet |
+| B sung chime | Heard fine, now `arrive()` |
+| C spoken ching | Heard fine, now `vanish()` |
+
+Exact counts, and quiet versus talking, were not reported. Final confirmation: pending.
