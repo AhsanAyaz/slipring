@@ -77,3 +77,12 @@ Dry run: recorded footage as the camera, everything else real (GPU, hand trackin
 **Gate open:** 30 minutes live during a Meet call with `tools/soak.py`.
 First live run in a call, 2026-12-23: the user vanished and appeared several times ("Looks great!"). Over the first 2 minutes reported:
 30.0 pictures a second, 0% late, delay p95 34 ms, memory flat at 1588 MB. The 30-minute run is still to do.
+
+## 7. Controls and rehearsal checks
+Checked with recorded footage as the camera and nothing sent to the call; the rest of the program was real.
+- Commands answer in about 50 ms. The label is on both screens while invisible and gone while present. A second start is refused.
+- Ten blinks, every sent picture put through the outline model: 140 pictures of room, shudder and glint, **0 with a person**.
+- Killed outright (`kill -9`): the voice path stayed up, the label changed to SLIPRING STOPPED, MIC LIVE, and cleared after 20 s.
+- Covered by automated tests only, not yet provoked live: camera stall, failed outline, failed gesture tracking, changed room, retake.
+
+**Still open, with the user:** the 30-minute result, 20 live gestures, 30 minutes of normal talking, full Meet run, OBS as recorder.
