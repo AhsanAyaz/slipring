@@ -68,6 +68,7 @@ Room photo against the real room while seated, on both camera-check recordings (
 | Run 2 | -4.7%, -6.8% | -0.8%, -3.4% |
 
 Worst moment of each recording, before and after. Under the 5% limit. Car lights outside the window first blocked the photo; they no longer do.
+Sound: the user's own warp (`tools/make_warp.py`), 10 of 10 heard on the phone through Meet, 2026-12-23. **PASS.**
 Look: `reference/look-gesture.mp4` (fired by the real gesture) and `reference/look-locked.mp4`. Approved by the user on 2026-12-23. **PASS.**
 
 ## 6. Live engine
