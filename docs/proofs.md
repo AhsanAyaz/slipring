@@ -68,4 +68,4 @@ Room photo against the real room while seated, on both camera-check recordings (
 | Run 2 | -4.7%, -6.8% | -0.8%, -3.4% |
 
 Worst moment of each recording, before and after. Under the 5% limit. Car lights outside the window first blocked the photo; they no longer do.
-Look: `reference/look-gesture.mp4` (fired by the real gesture) and `reference/look-locked.mp4`. **Waiting for the user's approval.**
+Look: `reference/look-gesture.mp4` (fired by the real gesture) and `reference/look-locked.mp4`. Approved by the user on 2026-12-23. **PASS.**
