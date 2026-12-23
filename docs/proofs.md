@@ -21,3 +21,7 @@ Next: three reshaped pings, `tools/ping_lab.py`.
 | C spoken ching | Heard fine, now `vanish()` |
 
 Exact counts, and quiet versus talking, were not reported. Final confirmation: 10 of 10 heard while talking, noise cancellation on. **PASS.**
+
+## 2. Virtual camera in Google Meet
+`/dev/video42` "OBSBOT Virtual Camera" and `/dev/video43` "Slipring" both listed. Meet shows the test card from Slipring. **PASS.**
+Seen in the computer's own preview; smoothness on a second device not reported, covered again by the Task 8 soak.
