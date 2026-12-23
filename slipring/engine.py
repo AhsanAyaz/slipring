@@ -11,6 +11,7 @@ import time
 import numpy as np
 
 from . import sounds
+from .audio import MicState
 from .blink import H, W
 from .gesture import Event
 from .room import PERSON, ChangeWatch, RoomCapture, RoomMatch
@@ -19,6 +20,9 @@ from .state import Kind, Machine, Shot, State
 FPS = 30
 OUTLINE_FRESH = 0.15  # seconds; an older outline would not fit the body, so fade instead
 MATCH_EVERY, WATCH_EVERY = 0.2, 0.5
+MIC_EVERY = 2.0
+SETTLED = 1.5         # seconds in which the gesture cannot undo the hotkey, or the other way round
+NOTICE = 8.0          # seconds a message stays on the label
 SEATED_SHARE, SEATED_FOR = 0.03, 1.0
 CARD = (46, 38, 32)
 log = logging.getLogger(__name__)
@@ -46,7 +50,10 @@ class Engine:
         self._capture, self._give_up = None, float("inf")
         self._matched = self._watched = -1e9
         self._hum = None
-        self._sent_t, self._muted, self._effect_failed = -1e9, False, False
+        self._sent_t, self._effect_failed = -1e9, False
+        self._mic_state = mic.state() if mic else MicState(False, False, "")
+        self._toggled_by, self._toggled_at = None, -1e9
+        self._notice, self._notice_until = "", -1e9
         self._todo, self._wake, self._stopping = None, threading.Condition(), threading.Event()
         self._sends = collections.deque(maxlen=FPS * 3)
         self.sent = self.late = 0
@@ -56,30 +63,51 @@ class Engine:
 
     # Controls: safe from any thread
 
-    def toggle(self) -> bool:
-        """Vanish or appear. False if that is not possible right now."""
+    def toggle(self, by: str = "hotkey") -> bool:
+        """Vanish or appear. False if that is not possible right now.
+
+        Someone who presses the hotkey because the gesture seems slow means one toggle, not two.
+        """
         with self._lock:
-            if self._photo is None:
+            now = self._clock.now()
+            if self._photo is None or (by != self._toggled_by and now - self._toggled_at < SETTLED):
                 return False
-            fresh = self._clock.now() - self._pair[2] < OUTLINE_FRESH
-            return self._machine.toggle(self._matte.healthy and fresh, self._camera.ok)
+            fresh = now - self._pair[2] < OUTLINE_FRESH
+            accepted = self._machine.toggle(self._matte.healthy and fresh, self._camera.ok)
+            if accepted:
+                self._toggled_by, self._toggled_at = by, now
+            return accepted
 
     def retake(self, patience: float = 0.0) -> bool:
         """Take a new room photo. Refused while someone is visible, unless given seconds to wait for them to leave."""
-        if self._photo is None or (self._visible and not patience):
+        if self._photo is None or not self._matte.healthy or (self._visible and not patience):
             return False
         self._give_up = self._clock.now() + (patience or 5)
         self._capture = RoomCapture()
-        self._say("Step out of the picture for a new room photo.")
+        self._tell("Step out of the picture for a new room photo. Wait for the beep.", max(patience, NOTICE))
         return True
 
     def mute(self, muted: bool):
         """Mute the voice in the call. The effects are still heard."""
         self._mic.mute_voice(muted)
-        self._muted = muted
+        self._mic_state = self._mic_state._replace(muted=muted)
+
+    def check_mic(self):
+        self._mic_state = self._mic.state()
+
+    def _tell(self, text: str, seconds: float = NOTICE):
+        """Say something in the terminal and on the label."""
+        self._notice, self._notice_until = text, self._clock.now() + seconds
+        self._say(text)
 
     def status(self) -> dict:
-        warnings = []
+        mic, warnings = self._mic_state, []
+        if self._clock.now() < self._notice_until:
+            warnings.append(self._notice)
+        if mic.problem:
+            warnings.append(mic.problem)
+        if not self._player.healthy:
+            warnings.append("The sound effects have stopped. Restart Slipring to get them back.")
         if not self._camera.ok:
             warnings.append("Camera stopped. Trying again every second.")
         if not self._watcher.healthy:
@@ -92,8 +120,8 @@ class Engine:
             warnings.append("The room has changed since the photo. Retake it.")
         times = self._sends
         fps = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 else 0.0
-        return {"state": "STARTING" if self._photo is None else self._machine.state.name, "mic_muted": self._muted,
-                "warnings": warnings, "fps": round(fps, 1)}
+        return {"state": "STARTING" if self._photo is None else self._machine.state.name, "mic_muted": mic.muted,
+                "mic_lost": mic.lost, "warnings": warnings, "fps": round(fps, 1)}
 
     def on_gesture(self, event: Event):
         if self._photo is None:
@@ -104,7 +132,7 @@ class Engine:
         if event is Event.HOLD_START:
             self._hum = self._player.play(self._sounds["hum"])
         elif event is Event.FIRE:
-            self.toggle()
+            self.toggle(by="gesture")
 
     # Output thread
 
@@ -117,6 +145,9 @@ class Engine:
             with self._wake:
                 self._todo = newest
                 self._wake.notify()
+        if self._capture and self._photo is not None and self._clock.now() > self._give_up:
+            self._capture = None
+            self._tell("No new photo: the picture was never empty and still. Keeping the old one.")
         with self._lock:
             photo = self._photo
             if photo is None:
@@ -143,6 +174,8 @@ class Engine:
         """Send pictures until stop()."""
         worker = threading.Thread(target=self._work, daemon=True)
         worker.start()
+        if self._mic:
+            threading.Thread(target=self._listen, daemon=True).start()
         due = self._clock.now()
         try:
             while not self._stopping.is_set():
@@ -164,6 +197,10 @@ class Engine:
         self._stopping.set()
         with self._wake:
             self._wake.notify()
+
+    def _listen(self):
+        while not self._stopping.wait(MIC_EVERY):
+            self.check_mic()
 
     # Tracking thread
 
@@ -192,8 +229,8 @@ class Engine:
         self._visible = share > PERSON
         if not self._locked:
             self._settle(person, share, t)
-        elif self._capture:
-            self._try_photo(frame, person, t)
+        elif capture := self._capture:  # the output thread may give up on it at any moment
+            self._try_photo(capture, frame, person, t)
         if self._match and t - self._matched >= MATCH_EVERY:
             self._matched = t
             self._match.update(frame, person, t)
@@ -218,18 +255,17 @@ class Engine:
         self._locked, self._capture = True, RoomCapture()
         self._say("Now step out of the picture and put the chair back. Wait for the beep.")
 
-    def _try_photo(self, frame, person, t):
+    def _try_photo(self, capture, frame, person, t):
         first = self._photo is None
-        if not first and t > self._give_up:
-            self._capture = None
-            self._say("No new photo: the picture was never empty and still. Keeping the old one.")
-            return
-        photo = self._capture.update(frame, person, t)
+        photo = capture.update(frame, person, t)
         if photo is None:
             return
         self._capture, self._match, self._watch, self._changed = None, RoomMatch(photo), ChangeWatch(), False
         self._matched = -1e9
         self._photo = photo
         self._player.play(self._sounds["ready"], local=True)
-        self._say("Room photo taken. You are INVISIBLE and your mic is LIVE. Hold the gesture to appear." if first
-                  else "New room photo taken.")
+        if first:
+            self._say(f"Room photo taken. You are INVISIBLE and your mic is {'MUTED' if self._mic_state.muted else 'LIVE'}. "
+                      "Hold the gesture to appear.")
+        else:
+            self._tell("New room photo taken.")

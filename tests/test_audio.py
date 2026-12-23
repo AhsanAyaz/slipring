@@ -1,4 +1,5 @@
 import json
+import subprocess
 
 import numpy as np
 import pytest
@@ -10,11 +11,12 @@ from slipring.audio import Mixer, MicMissing, VirtualMic
 class FakePactl:
     def __init__(self):
         self.calls, self.modules, self.next_id = [], [], 100
+        self.muted, self.source, self.others, self.link_up = False, 7, [], True
 
     def __call__(self, *args):
         self.calls.append(args)
         if args[:3] == ("list", "short", "sources"):
-            return "7\tshure\tPipeWire\ts24le 1ch 48000Hz\tRUNNING\n"
+            return "7\tshure\tPipeWire\ts24le 1ch 48000Hz\tRUNNING\n8\twebcam\tPipeWire\ts24le 2ch 48000Hz\tIDLE\n"
         if args[:3] == ("list", "short", "modules"):
             return "".join(f"{i}\t{n}\t{a}\t\n" for i, n, a in self.modules)
         if args[0] == "load-module":
@@ -26,9 +28,14 @@ class FakePactl:
         if args == ("-f", "json", "list", "sink-inputs"):
             loop = next((m[0] for m in self.modules if m[1] == "module-loopback"), None)
             return json.dumps([
-                {"index": 40, "owner_module": None, "properties": {}},
-                {"index": 41, "owner_module": str(loop), "properties": {}},
-            ])
+                {"index": 40, "owner_module": None, "sink": 2, "mute": False, "properties": {"application.name": "Music"}},
+                {"index": 42, "owner_module": None, "sink": 1, "mute": False, "properties": {"application.name": "pw-cat"}},
+                *([{"index": 41, "owner_module": str(loop), "sink": 1, "mute": self.muted, "properties": {}}] if self.link_up else []),
+                *({"index": 50, "owner_module": None, "sink": 1, "mute": False, "properties": {"application.name": n}}
+                  for n in self.others)])
+        if args == ("-f", "json", "list", "source-outputs"):
+            loop = next((m[0] for m in self.modules if m[1] == "module-loopback"), None)
+            return json.dumps([{"index": 60, "owner_module": str(loop), "source": self.source}])
         return ""
 
 
@@ -87,3 +94,39 @@ def test_mixer_mixes_overlaps_stops_one_and_never_clips():
     m.remove(2)
     assert np.allclose(m.next_block(), 0.8)
     assert np.allclose(m.next_block(), 0.0)
+
+
+@pytest.fixture
+def mic(fake_pactl):
+    m = VirtualMic("shure")
+    m.up()
+    return m
+
+
+def test_state_of_a_healthy_link(mic, fake_pactl):
+    assert mic.state() == audio.MicState(muted=False, lost=False, problem="")
+    fake_pactl.muted = True
+    assert mic.state().muted
+
+
+@pytest.mark.parametrize("gone", ["link_up", "modules"])
+def test_state_sees_a_lost_link(mic, fake_pactl, gone):
+    setattr(fake_pactl, gone, False if gone == "link_up" else [])
+    assert mic.state().lost and "cannot hear" in mic.state().problem
+
+
+def test_state_sees_another_microphone(mic, fake_pactl):
+    fake_pactl.source = 8  # the Shure was unplugged and the link moved to the webcam
+    assert "webcam" in mic.state().problem and not mic.state().lost
+
+
+def test_state_sees_a_program_playing_into_the_call(mic, fake_pactl):
+    fake_pactl.others = ["Google Chrome"]
+    assert "Google Chrome" in mic.state().problem and "speaker" in mic.state().problem.lower()
+
+
+def test_state_when_sound_itself_is_down(mic, monkeypatch):
+    def broken(*args):
+        raise subprocess.CalledProcessError(1, "pactl")
+    monkeypatch.setattr(audio, "pactl", broken)
+    assert mic.state().lost

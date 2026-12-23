@@ -6,7 +6,6 @@ import json
 import sys
 import threading
 
-STOPPED = "SLIPRING STOPPED, MIC LIVE"  # after a crash the voice carries on
 CSS = """
 window { background: transparent; }
 .box { background: rgba(20, 16, 24, .88); border-radius: 10px; padding: 10px 16px; border: 2px solid #ff8c80; }
@@ -16,10 +15,19 @@ window { background: transparent; }
 """
 
 
+def _mic(status: dict) -> str:
+    return "LOST" if status.get("mic_lost") else "MUTED" if status["mic_muted"] else "LIVE"
+
+
+def stopped(last: dict) -> str:
+    """The text after a crash. The voice, or its mute, carries on without Slipring."""
+    return f"SLIPRING STOPPED, MIC {_mic(last)}"
+
+
 def describe(status: dict) -> tuple[str, list[str]]:
     """The label's text (empty when hidden) and the smaller lines under it."""
-    hidden = status["state"] in ("PRESENT", "STARTING")
-    text = "" if hidden else f"INVISIBLE, MIC {'MUTED' if status['mic_muted'] else 'LIVE'}"
+    word = {"PRESENT": "", "STARTING": "STARTING"}.get(status["state"], "INVISIBLE")
+    text = f"{word}, MIC {_mic(status)}" if word else ""
     muted = ["Mic muted"] if status["state"] == "PRESENT" and status["mic_muted"] else []
     return text, muted + status["warnings"]
 
@@ -76,13 +84,14 @@ def main(corner: str, monitor: str):
             window.set_visible(bool(text or lines))
 
     def listen():
+        status = {"mic_muted": False}
         for line in sys.stdin:
             status = json.loads(line)
             if status.get("quit"):
                 GLib.idle_add(loop.quit)
                 return
             GLib.idle_add(show, *describe(status))
-        GLib.idle_add(show, STOPPED, ["Choose your real camera and mic in the call, or start Slipring again."])
+        GLib.idle_add(show, stopped(status), ["Choose your real camera and mic in the call, or start Slipring again."])
         GLib.timeout_add_seconds(20, loop.quit)
 
     threading.Thread(target=listen, daemon=True).start()

@@ -38,6 +38,10 @@ class ConfigError(ValueError):
     pass
 
 
+class SetupError(RuntimeError):
+    """Something on this machine is missing or broken. The message says what to do."""
+
+
 @dataclass
 class Config:
     vanish: np.ndarray

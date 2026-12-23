@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from slipring import sounds
+from slipring.audio import MicState
 from slipring.blink import Blink
 from slipring.engine import Engine
 from slipring.gesture import Event
@@ -41,7 +42,20 @@ class Matte:
         return person
 
 
+class Mic:
+    def __init__(self, muted=False):
+        self.now = MicState(muted, False, "")
+
+    def state(self):
+        return self.now
+
+    def mute_voice(self, muted):
+        self.now = MicState(muted, False, "")
+
+
 class Player:
+    healthy = True
+
     def __init__(self):
         self.playing, self.log, self.now = {}, [], 0
 
@@ -85,7 +99,8 @@ class Rig:
     """Drives the engine one frame at a time, with outline tracking in step."""
     def __init__(self, blink):
         self.camera, self.matte, self.player, self.clock, self.said = Camera(), Matte(), Player(), Clock(), []
-        self.engine = Engine(self.camera, self.matte, Watcher, blink, self.player, None, self.clock, say=self.said.append)
+        self.engine = Engine(self.camera, self.matte, Watcher, blink, self.player, None, self.clock,
+                             mic=Mic(), say=self.said.append)
         self.sent = []
 
     def run(self, n, each=None):
@@ -285,6 +300,62 @@ def test_changed_room_warns(rig):
     rig.camera.frame = moved
     rig.run(150)
     assert any("retake" in w.lower() for w in rig.engine.status()["warnings"])
+
+
+def test_a_late_gesture_does_not_undo_the_hotkey(rig):
+    appear(rig)
+    rig.run(60)
+    assert rig.engine.toggle()                                   # hotkey, while the hand is already going up
+    rig.run(6)
+    rig.engine.on_gesture(Event.FIRE)
+    rig.run(30)
+    assert rig.state == "GONE"
+    rig.run(20)
+    rig.engine.on_gesture(Event.FIRE)                            # later it counts again
+    assert rig.state == "ARRIVING"
+
+
+def test_a_late_hotkey_does_not_undo_the_gesture(rig):
+    rig.engine.on_gesture(Event.FIRE)
+    rig.run(10)
+    assert rig.engine.toggle() is False and rig.state == "PRESENT"
+
+
+def test_an_existing_mute_is_kept_and_reported(blink):
+    engine = Engine(Camera(), Matte(), Watcher, blink, Player(), None, Clock(), mic=Mic(muted=True), say=lambda s: None)
+    assert engine.status()["mic_muted"] is True
+
+
+def test_mic_problems_reach_the_status(rig):
+    rig.engine._mic.now = MicState(False, True, "The call cannot hear you")
+    rig.engine.check_mic()
+    assert rig.engine.status()["mic_lost"] and "The call cannot hear you" in rig.engine.status()["warnings"]
+
+
+def test_dead_effect_player_warns(rig):
+    rig.player.healthy = False
+    assert any("sound" in w.lower() for w in rig.engine.status()["warnings"])
+
+
+def test_retake_is_refused_without_an_outline(rig):
+    rig.matte.healthy = False
+    rig.run(1)
+    assert rig.engine.retake(patience=30) is False
+
+
+@pytest.mark.parametrize("breaks", ["outline", "camera"])
+def test_retake_gives_up_even_if_tracking_stops(rig, breaks):
+    assert rig.engine.retake(patience=2)
+    assert any("step out" in w.lower() for w in rig.engine.status()["warnings"])
+    if breaks == "outline":
+        rig.matte.healthy = False
+    else:
+        rig.camera.ok = False
+    rig.run(70)
+    assert "no new" in rig.said[-1].lower()
+    assert any("no new" in w.lower() for w in rig.engine.status()["warnings"])
+    rig.run(300)
+    assert not any("no new" in w.lower() for w in rig.engine.status()["warnings"])
 
 
 def test_failed_hand_tracking_warns(rig):

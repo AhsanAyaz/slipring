@@ -7,6 +7,7 @@ import itertools
 import json
 import subprocess
 import threading
+from typing import NamedTuple
 
 import numpy as np
 
@@ -19,6 +20,15 @@ BLOCK = RATE // 100
 
 class MicMissing(RuntimeError):
     pass
+
+
+class MicState(NamedTuple):
+    muted: bool
+    lost: bool     # the call cannot hear the user at all
+    problem: str   # for the user; empty when all is well
+
+
+LOST = "The call cannot hear you: the voice link is down. Pick your real mic in the call, or restart Slipring."
 
 
 def pactl(*args) -> str:
@@ -45,7 +55,7 @@ class VirtualMic:
         if self.source not in names:
             raise MicMissing(f"Microphone not found: {self.source}. Plug it in, or set `mic` in the config.")
         if not self._find("module-null-sink", f"sink_name={BUS}"):
-            pactl("load-module", "module-null-sink", f"sink_name={BUS}", "sink_properties=device.description=Slipring-Bus")
+            pactl("load-module", "module-null-sink", f"sink_name={BUS}", "sink_properties=device.description=Slipring-internal-do-not-use")
         link = self._find("module-loopback", f"sink={BUS}")
         if link and not self._find("module-loopback", f"sink={BUS}", f"source={self.source}"):
             pactl("unload-module", link)
@@ -62,6 +72,28 @@ class VirtualMic:
             index = self._find(name, needle)
             if index:
                 pactl("unload-module", index)
+
+    def state(self) -> MicState:
+        """What is really going on, asked of the sound system. Takes some milliseconds; never raises."""
+        try:
+            link = self._find("module-loopback", f"sink={BUS}")
+            playing = json.loads(pactl("-f", "json", "list", "sink-inputs"))
+            ours = next((e for e in playing if link and str(e.get("owner_module")) == link), None)
+            if ours is None:
+                return MicState(False, True, LOST)
+            names = dict(line.split("\t")[:2] for line in pactl("list", "short", "sources").splitlines())
+            heard = next((names.get(str(e["source"]), "nothing") for e in json.loads(pactl("-f", "json", "list", "source-outputs"))
+                          if str(e.get("owner_module")) == link), "nothing")
+            strangers = sorted({e["properties"].get("application.name") or "Another program" for e in playing
+                                if e is not ours and e["sink"] == ours["sink"]} - {"pw-cat"})
+        except (subprocess.CalledProcessError, OSError, ValueError, KeyError):
+            return MicState(False, True, LOST)
+        problem = ""
+        if heard != self.source:
+            problem = f"The call hears {heard}, not your microphone. Is it plugged in?"
+        elif strangers:
+            problem = f"{', '.join(strangers)} is playing into the call. Set its speaker to your headphones."
+        return MicState(bool(ours["mute"]), False, problem)
 
     def mute_voice(self, muted: bool):
         link = self._find("module-loopback", f"sink={BUS}")
@@ -120,9 +152,16 @@ class _Output:
         except (BrokenPipeError, ValueError, OSError):
             pass
 
+    @property
+    def alive(self) -> bool:
+        return self._process.poll() is None and self._thread.is_alive()
+
     def close(self):
         self._process.terminate()
-        self._process.wait(timeout=2)
+        try:
+            self._process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            self._process.kill()
         self._thread.join(timeout=2)
 
 
@@ -132,6 +171,10 @@ class Player:
     def __init__(self, targets=(BUS, None)):
         self._outputs, self._ids = [_Output(t) for t in targets], itertools.count(1)
         self._local = [o for o, t in zip(self._outputs, targets) if t is None]
+
+    @property
+    def healthy(self) -> bool:
+        return all(output.alive for output in self._outputs)
 
     def play(self, samples: np.ndarray, local: bool = False) -> int:
         """Start a sound. local keeps it out of the call."""

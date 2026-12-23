@@ -12,7 +12,7 @@ RETAKE_PATIENCE = 30  # seconds to step out after pressing the key
 REMINDER = """Slipring. Before you start:
   - Wear headphones, or the call will hear the sounds twice.
   - Turn the camera's own AI tracking off.
-  - In the call, choose camera "Slipring" and mic "Slipring-Mic".
+  - In the call, choose camera "Slipring", mic "Slipring-Mic", and your headphones as speaker.
 """
 
 
@@ -51,15 +51,43 @@ def _start_label(settings):
         print(f"No on-screen label: {e}", file=sys.stderr)
 
 
-def _feed_label(engine, label, done):
+def _feed_label(engine, label, done, clean):
+    """Keeps the label up to date. Closing it without "quit" makes it say that Slipring has stopped."""
     try:
         while not done.wait(0.1):
             label.stdin.write(json.dumps(engine.status()) + "\n")
             label.stdin.flush()
-        label.stdin.write(json.dumps({"quit": True}) + "\n")
+        if clean.is_set():
+            label.stdin.write(json.dumps({"quit": True}) + "\n")
         label.stdin.close()
     except OSError:
         print("The on-screen label has stopped. Your mic may still be live while you are invisible.", file=sys.stderr)
+
+
+def _end(label):
+    try:
+        label.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        label.kill()
+
+
+def _mute_without_slipring() -> int:
+    """The virtual mic outlives Slipring, so its mute key must too."""
+    from . import audio, config
+    try:
+        mic = audio.VirtualMic(config.load(config.HOME).mic)
+        state = mic.state()
+        if state.lost:
+            raise NotRunning
+        mic.mute_voice(not state.muted)
+    except (NotRunning, config.ConfigError, RuntimeError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    text = f"Slipring is not running. Slipring-Mic is now {'LIVE' if state.muted else 'MUTED'}."
+    print(text)
+    if not sys.stdout.isatty():  # pressed as a hotkey: there is no label to look at
+        subprocess.run(["notify-send", "Slipring", text], check=False)
+    return 0
 
 
 def run() -> int:
@@ -81,17 +109,21 @@ def run() -> int:
             for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
                 signal.signal(number, lambda *_: engine.stop())
             running.update(commands(engine))
-            label, done = _start_label(settings), threading.Event()
+            label, done, clean = _start_label(settings), threading.Event(), threading.Event()
             if label:
-                threading.Thread(target=_feed_label, args=(engine, label, done), daemon=True).start()
+                feeder = threading.Thread(target=_feed_label, args=(engine, label, done, clean), daemon=True)
+                feeder.start()
             try:
                 engine.run()
+                clean.set()
             finally:
                 done.set()
                 if label:
-                    label.wait(timeout=3)
+                    feeder.join(timeout=2)
+                    if clean.is_set():
+                        _end(label)
             muted = engine.status()["mic_muted"]
-    except (CameraBusy, CameraMissing, MicMissing) as e:
+    except (CameraBusy, CameraMissing, MicMissing, config.SetupError) as e:
         print(e, file=sys.stderr)
         return 1
     finally:
@@ -110,6 +142,8 @@ def main(arguments=None) -> int:
     try:
         answer = send(arguments[0], SOCKET)
     except NotRunning as e:
+        if arguments[0] == "mute":
+            return _mute_without_slipring()
         print(e, file=sys.stderr)
         return 1
     if arguments[0] == "status" and answer["ok"]:

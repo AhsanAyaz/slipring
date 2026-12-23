@@ -74,9 +74,9 @@ Look: `reference/look-gesture.mp4` (fired by the real gesture) and `reference/lo
 ## 6. Live engine
 Dry run: recorded footage as the camera, everything else real (GPU, hand tracking, `/dev/video43`), blinking every 1.7 s for 36 s:
 30.0 pictures a second, 0% late, 21 ms from decoded camera picture to output, memory steady at 1.6 GB.
-**Gate open:** 30 minutes live during a Meet call with `tools/soak.py`.
+The live runs are below and in section 8.
 First live run in a call, 2026-12-23: the user vanished and appeared several times ("Looks great!"). Over the first 2 minutes reported:
-30.0 pictures a second, 0% late, delay p95 34 ms, memory flat at 1588 MB. The 30-minute run is still to do.
+30.0 pictures a second, 0% late, delay p95 34 ms, memory flat at 1588 MB.
 
 ## 7. Controls and rehearsal checks
 Checked with recorded footage as the camera and nothing sent to the call; the rest of the program was real.

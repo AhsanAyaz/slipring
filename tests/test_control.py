@@ -9,9 +9,10 @@ from contextlib import contextmanager
 
 import pytest
 
-from slipring import cli, config
+from slipring import audio, cli, config
 from slipring.control import AlreadyRunning, NotRunning, Server, send
-from slipring.indicator import describe
+from slipring.config import SetupError
+from slipring.indicator import describe, stopped
 
 
 class Engine:
@@ -185,8 +186,90 @@ def test_hotkey_commands_start_fast():
     ("VANISHING", False, [], "INVISIBLE, MIC LIVE", []),
     ("PRESENT", False, [], "", []),
     ("PRESENT", True, [], "", ["Mic muted"]),
-    ("STARTING", False, [], "", []),
+    ("STARTING", False, [], "STARTING, MIC LIVE", []),
+    ("STARTING", True, [], "STARTING, MIC MUTED", []),
     ("GONE", False, ["Camera stopped."], "INVISIBLE, MIC LIVE", ["Camera stopped."]),
 ])
 def test_label_text(state, muted, warnings, label, below):
     assert describe({"state": state, "mic_muted": muted, "warnings": warnings}) == (label, below)
+
+
+def test_label_never_calls_a_lost_mic_live():
+    status = {"state": "GONE", "mic_muted": False, "mic_lost": True, "warnings": []}
+    assert describe(status)[0] == "INVISIBLE, MIC LOST"
+    assert describe(status | {"state": "PRESENT"})[0] == ""
+
+
+@pytest.mark.parametrize("muted, text", [(True, "SLIPRING STOPPED, MIC MUTED"), (False, "SLIPRING STOPPED, MIC LIVE")])
+def test_crash_label_remembers_the_mic(muted, text):
+    assert stopped({"state": "PRESENT", "mic_muted": muted, "warnings": []}) == text
+
+
+class Label:
+    """Collects what the label process is told."""
+    def __init__(self):
+        self.lines, self.stdin, self.closed = [], self, False
+
+    def write(self, text):
+        self.lines.append(json.loads(text))
+
+    def flush(self):
+        pass
+
+    def close(self):
+        self.closed = True
+
+    def wait(self, timeout=None):
+        raise subprocess.TimeoutExpired("label", timeout)
+
+    def kill(self):
+        self.killed = True
+
+
+def test_a_stuck_label_does_not_break_quitting(program, path, monkeypatch):
+    label = Label()
+    monkeypatch.setattr(cli, "_start_label", lambda s: label)
+    threading.Thread(target=lambda: (time.sleep(0.5), send("quit", path))).start()
+    assert cli.main(["run"]) == 0
+    assert label.lines[-1] == {"quit": True} and label.killed
+
+
+def test_an_unexpected_error_leaves_the_crash_label(program, monkeypatch):
+    engine, events = program
+    label = Label()
+    monkeypatch.setattr(cli, "_start_label", lambda s: label)
+    monkeypatch.setattr(engine, "run", lambda: (time.sleep(0.4), 1 / 0))
+    with pytest.raises(ZeroDivisionError):
+        cli.main(["run"])
+    assert {"quit": True} not in label.lines and label.closed    # closing without "quit" is what a crash looks like
+    assert events[-1] == "camera restored"
+
+
+def test_mute_works_after_slipring_has_stopped(program, monkeypatch, capsys):
+    class Voice:
+        muted = True
+
+        def __init__(self, source):
+            pass
+
+        def state(self):
+            return audio.MicState(Voice.muted, False, "")
+
+        def mute_voice(self, muted):
+            Voice.muted = muted
+    monkeypatch.setattr(audio, "VirtualMic", Voice)
+    told = []
+    monkeypatch.setattr(cli.subprocess, "run", lambda command, **k: told.append(command))  # no real desktop notification
+    assert cli.main(["mute"]) == 0 and Voice.muted is False
+    assert "live" in capsys.readouterr().out.lower()
+    assert told[0][0] == "notify-send"  # a hotkey has no terminal, and there is no label any more
+
+
+def test_setup_problem_is_a_message_not_a_traceback(program, monkeypatch, capsys):
+    @contextmanager
+    def assemble(settings, say):
+        raise SetupError("The Slipring camera is missing. See docs/setup.md")
+        yield
+    monkeypatch.setattr(cli, "_assemble", lambda: assemble)
+    assert cli.main(["run"]) == 1
+    assert "docs/setup.md" in capsys.readouterr().err

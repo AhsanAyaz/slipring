@@ -5,6 +5,7 @@ from typing import NamedTuple
 import numpy as np
 
 WRIST, THUMB_TIP, INDEX_TIP, MIDDLE_KNUCKLE, MIDDLE_TIP, RING_TIP, LITTLE_TIP = 0, 4, 8, 9, 12, 16, 20
+GAP = 0.5      # seconds without any picture after which a hold starts over
 DROPOUT = 0.1  # seconds a detection may flicker without ending the hold
 EPS = 1e-6
 
@@ -62,6 +63,8 @@ class HoldDetector:
 
     def update(self, pose: bool, t: float) -> Event | None:
         if pose:
+            if self._start is not None and not self._fired and t - self._last > GAP:
+                self._start = t
             self._last = t
             if self._start is None:
                 self._start = t

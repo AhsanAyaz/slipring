@@ -7,7 +7,8 @@ while you are gone, and still hears you.
 1. Set your lights and chair. Turn the camera's own AI tracking off. Wear headphones.
 2. Close whatever is using the webcam, then run `slipring run`.
 3. Sit still while the camera settles, step out when told, and come back after the beep.
-4. In the call choose camera **Slipring** and mic **Slipring-Mic**. If Slipring is not listed, reload the page.
+4. In the call choose camera **Slipring**, mic **Slipring-Mic**, and **your headphones as speaker**. Never pick a speaker with
+   Slipring in its name: the call would hear itself. If the camera is not listed, reload the page.
 
 You start invisible. **Your mic is live the whole time.**
 
@@ -17,7 +18,7 @@ You start invisible. **Your mic is live the whole time.**
 | Two fingertips together at the forehead or temple, held 0.4 s | Vanish or appear |
 | `SUPER + X`, `slipring toggle` | The same, even if the gesture is not seen |
 | `SUPER + SHIFT + X`, `slipring retake` | New room photo; 30 seconds to step out |
-| `SUPER + M`, `slipring mute` | Mute or unmute your voice; the effects are still heard |
+| `SUPER + M`, `slipring mute` | Mute or unmute your voice; the effects are still heard. Works after Slipring has stopped, too |
 | `slipring status` | What is happening now |
 | `slipring quit`, Ctrl+C | Stop, and put the camera's settings back |
 
@@ -25,7 +26,7 @@ A label on your own screens says INVISIBLE, MIC LIVE while you are gone. Sharing
 
 ## If something goes wrong
 - **Slipring stops during a call:** the call keeps your voice. Choose your real camera, or run `slipring run` again.
-- **No voice after quitting:** Slipring-Mic may still be muted. Choose your real mic in the call.
+- **No voice after quitting:** a mute outlives Slipring. Press `SUPER + M`, or choose your real mic in the call.
 - **"The camera is in use":** the message names the program. Close it there.
 - **You moved something, or the light changed a lot:** take a new room photo.
 

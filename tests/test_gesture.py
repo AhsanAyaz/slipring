@@ -99,3 +99,16 @@ def test_open_hand_is_not_the_pose():
     h = hand((850, 320))
     h[16], h[20] = h[12] + (20, 5), h[12] + (40, 15)  # ring and little fingers raised too
     assert not is_pose(h, FACE)
+
+
+def test_a_gap_without_pictures_restarts_the_hold():
+    d = HoldDetector()
+    assert d.update(True, 0.0) is Event.HOLD_START
+    assert d.update(True, 5.0) is None  # nothing is known about the time between
+    assert d.update(True, 5.3) is None
+    assert d.update(True, 5.4) is Event.FIRE
+
+
+def test_slow_tracking_still_fires():
+    d = HoldDetector()
+    assert [d.update(True, t) for t in (0, 0.33, 0.66)] == [Event.HOLD_START, None, Event.FIRE]
