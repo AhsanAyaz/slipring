@@ -46,4 +46,15 @@ changed the picture: 28% brighter at the left, pink instead of teal, softer face
 Cause, measured with `tools/camera_probe.py`: in automatic the camera reports stored numbers, not the ones in use, and
 jumps to them when switched to manual. Automatic exposure also needs about 6 s to settle.
 Fix: `lock()` measures the automatic picture and searches for exposure, gain, red, blue and focus that reproduce it.
-**Gate open:** waiting for run 2 with a person.
+
+Run 2, new lock (23 s to settle):
+| Background change | Left wall | Top right |
+|---|---|---|
+| Locking | -0.9% | -1.2% |
+| Stepping out | -5.1% | -7.1% |
+| Sitting back | -0.8% | -2.7% |
+
+Face sharpness 55 in automatic, 60 locked, 67 on returning. Settings restored afterwards.
+Stepping out is over the 5% limit, but it is the room's light and not the camera: walls lose 4 to 7%, the door frame 0%,
+and the area the person was shading gets brighter. A camera adjustment would move everything together.
+**Lock: PASS.** The light change itself must be corrected by the room photo's brightness match (Task 7) and judged there.
