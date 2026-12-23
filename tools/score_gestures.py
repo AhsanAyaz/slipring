@@ -12,7 +12,8 @@ path = Path(sys.argv[1])
 hold = float(sys.argv[2]) if len(sys.argv) > 2 else 0.4
 nth = int(sys.argv[3]) if len(sys.argv) > 3 else 2
 start, end = (float(a) for a in (sys.argv[4:6] or (0, 1e9)))
-video, tracker, detector, fires, i = cv2.VideoCapture(str(path)), HandTracker(), HoldDetector(hold), [], 0
+video, tracker, detector, fires, i = cv2.VideoCapture(str(path)), HandTracker(), HoldDetector(hold), [], int(start * 30)
+video.set(cv2.CAP_PROP_POS_FRAMES, i)  # seek, so chunks scored in parallel do not each decode from the start
 while video.grab() and i / 30 < end:
     if i % nth == 0 and i / 30 >= start:
         t = i / 30

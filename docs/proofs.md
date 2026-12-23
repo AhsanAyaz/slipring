@@ -33,4 +33,9 @@ Seen in the computer's own preview; smoothness on a second device not reported, 
 | Fixed | 20 caught (one began 0.3 s before its cue) | 0 false triggers |
 
 Causes: teal light hid the right hand from the model; the crop lost the hand when the head turned; the rule ignored folded fingers.
-Caution: the fix was tuned on this same footage. The remaining recording (steps 4 to 15) is the fair test. **Gate still open.**
+Caution: the fix was tuned on this same footage. The remaining recording (steps 4 to 15) is the fair test.
+
+**Fair test**, footage never used for tuning, scored once with the detector unchanged: 8 min 4 s, **0 false triggers**.
+The face was tracked in every sampled frame. The closest lookalike held for 0.27 s of the 0.4 s needed (wiping the forehead).
+Together with the first part, that is 10 min 45 s of trying to fool it. **PASS.**
+Still tuned on its own footage: the 20 out of 20. Task 10 repeats 20 gestures live.
