@@ -1,0 +1,27 @@
+"""Replay a recording through the detector at live speed-equivalent.   file.mkv [hold] [every-nth-frame]"""
+import json
+import sys
+from pathlib import Path
+
+import cv2
+
+from slipring.gesture import Event, HoldDetector
+from slipring.hands import HandTracker
+
+path = Path(sys.argv[1])
+hold = float(sys.argv[2]) if len(sys.argv) > 2 else 0.4
+nth = int(sys.argv[3]) if len(sys.argv) > 3 else 2
+video, tracker, detector, fires, i = cv2.VideoCapture(str(path)), HandTracker(), HoldDetector(hold), [], 0
+while video.grab():
+    if i % nth == 0:
+        t = i / 30
+        if detector.update(tracker.pose(video.retrieve()[1], t), t) is Event.FIRE:
+            fires.append(round(t, 2))
+    i += 1
+print(f"{path.name}: {i / 30:.0f}s, hold {hold}s, {len(fires)} fires at {fires}")
+cues = path.with_suffix(".json")
+if cues.exists():
+    want = [c["t"] for c in json.loads(cues.read_text()) if c["kind"] == "gesture"]
+    hit = [w for w in want if any(w <= f <= w + 3.5 for f in fires)]
+    extra = [f for f in fires if not any(w <= f <= w + 3.5 for w in want)]
+    print(f"  cued {len(want)}, caught {len(hit)}, missed at {[w for w in want if w not in hit]}, unwanted at {extra}")
