@@ -1,0 +1,15 @@
+[project]
+name = "slipring"
+version = "0.1.0"
+description = "Blink out of, and back into, your video meetings"
+requires-python = ">=3.12,<3.13"
+dependencies = ["mediapipe>=1.5", "onnxruntime-gpu[cuda,cudnn]>=1.32", "moderngl>=5.13", "pyvirtualcam>=0.15", "numpy>=2.5"]
+[project.scripts]
+slipring = "slipring.cli:main"
+[dependency-groups]
+dev = ["pytest>=9"]
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+[tool.pytest.ini_options]
+testpaths = ["tests"]

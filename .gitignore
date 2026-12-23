@@ -1,2 +1,8 @@
 # Personal footage: never commit
 reference/
+
+.venv/
+__pycache__/
+*.egg-info/
+models/
+.superpowers/
