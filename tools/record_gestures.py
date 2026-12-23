@@ -1,4 +1,6 @@
-"""Record cued test footage into reference/ (git-ignored, no audio).   gestures | fidget"""
+"""Record cued test footage into reference/ (git-ignored, no audio).   gestures | fidget   [start step]
+
+Starting from a later step writes a new file, so earlier parts are kept."""
 import json
 import subprocess
 import sys
@@ -35,21 +37,25 @@ def beep(hz, seconds=0.15):
     return (0.3 * np.sin(2 * np.pi * hz * t) * np.minimum(1, (seconds - t) / 0.03)).astype(np.float32)
 
 
-if len(sys.argv) != 2 or sys.argv[1] not in PLANS:
+if len(sys.argv) not in (2, 3) or sys.argv[1] not in PLANS:
     raise SystemExit(__doc__)
-name = sys.argv[1]
+name, first = sys.argv[1], int(sys.argv[2]) if len(sys.argv) == 3 else 1
+if not 1 <= first <= len(PLANS[name]):
+    raise SystemExit(f"Start step must be 1 to {len(PLANS[name])}.")
 if subprocess.run(["fuser", "-s", "/dev/video0"]).returncode == 0:
     raise SystemExit("The camera is in use. In Meet switch to Slipring, close OBS, then run this again.")
 
 player = Player(targets=(None,))  # local only, never into a call
-steps, out = PLANS[name], f"reference/{name}.mkv"
+steps = PLANS[name][first - 1:]
+stem = name if first == 1 else f"{name}-from{first}"
+out = f"reference/{stem}.mkv"
 total = 3 + sum(on + off for _, _, on, off in steps) + 1
 print(f"Get in frame. Recording {total / 60:.1f} minutes to {out}. Ctrl+C to stop.", flush=True)
 time.sleep(4)
 recorder = subprocess.Popen(
     ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "v4l2", "-input_format", "mjpeg", "-video_size", "1920x1080",
      "-framerate", "30", "-i", "/dev/video0", "-t", str(total), "-pix_fmt", "yuv420p", "-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23", out],
-    stdin=subprocess.DEVNULL)
+    stdin=subprocess.DEVNULL, start_new_session=True)  # so Ctrl+C lets us stop it cleanly
 start, cues = time.monotonic(), []
 try:
     time.sleep(3)
@@ -69,7 +75,7 @@ except KeyboardInterrupt:
     recorder.terminate()
     recorder.wait()
 finally:
-    with open(f"reference/{name}.json", "w") as f:
+    with open(f"reference/{stem}.json", "w") as f:
         json.dump(cues, f, indent=1)
     player.close()
 print("Done.")
