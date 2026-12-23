@@ -88,4 +88,8 @@ Checked with recorded footage as the camera and nothing sent to the call; the re
 ## 8. Rehearsal with the user, 2026-12-23
 The user's report: more than 30 gestures, "99% of the times it worked", "everything worked as it should". **PASS** on their word.
 Not recorded: exact counts, and the closing numbers of the 30-minute run. The last figures seen from a live run are its first
-2 minutes (30.0 pictures a second, 0% late, delay p95 34 ms, memory flat). The user did not say whether they tried OBS.
+2 minutes (30.0 pictures a second, 0% late, delay p95 34 ms, memory flat).
+
+## 9. Final version, 2026-12-23
+The user tested the version with the review fixes ("the tests worked perfectly fine") and recorded 13 s in OBS.
+In that recording all 5 blinks have their sound: each starts between 27 ms before and 46 ms after the biggest picture change. **PASS**
