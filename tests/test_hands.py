@@ -58,3 +58,15 @@ def test_tracker_crash_is_reported_not_raised():
     time.sleep(0.2)
     assert w.healthy is False
     w.close()
+
+
+def test_coloured_light_is_neutralised_for_tracking():
+    from slipring.hands import neutral
+    teal = np.full((64, 64, 3), (200, 180, 90), np.uint8)
+    b, g, r = neutral(teal).reshape(-1, 3).mean(axis=0)
+    assert max(b, g, r) - min(b, g, r) < 4
+
+
+def test_neutralising_survives_a_black_frame():
+    from slipring.hands import neutral
+    assert neutral(np.zeros((64, 64, 3), np.uint8)).max() == 0

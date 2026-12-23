@@ -4,7 +4,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-WRIST, INDEX_TIP, MIDDLE_KNUCKLE, MIDDLE_TIP = 0, 8, 9, 12
+WRIST, THUMB_TIP, INDEX_TIP, MIDDLE_KNUCKLE, MIDDLE_TIP, RING_TIP, LITTLE_TIP = 0, 4, 8, 9, 12, 16, 20
 DROPOUT = 0.1  # seconds a detection may flicker without ending the hold
 EPS = 1e-6
 
@@ -27,15 +27,21 @@ class Event(Enum):
 
 
 def is_pose(hand: np.ndarray, face: Box) -> bool:
-    """Index and middle fingertips together, at the forehead or temple, hand upright."""
+    """Index and middle fingertips together at the forehead or temple, other fingers folded away.
+
+    Limits were tuned on recordings of real gestures against glasses, headphones and face touching.
+    """
     palm = np.linalg.norm(hand[MIDDLE_KNUCKLE] - hand[WRIST]) + EPS
+    apart = lambda a, b: np.linalg.norm(hand[a] - hand[b]) / palm
     tip = (hand[INDEX_TIP] + hand[MIDDLE_TIP]) / 2
-    near = (face.x - 0.45 * face.w < tip[0] < face.x + 1.3 * face.w
-            and face.y - 0.7 * face.h < tip[1] < face.y + 0.5 * face.h)
-    together = np.linalg.norm(hand[INDEX_TIP] - hand[MIDDLE_TIP]) < 0.45 * palm
-    extended = np.linalg.norm(hand[INDEX_TIP] - hand[WRIST]) > 1.35 * palm
+    near = (face.x - 0.25 * face.w < tip[0] < face.x + 1.05 * face.w
+            and face.y - 0.5 * face.h < tip[1] < face.y + 0.45 * face.h)
+    together = apart(INDEX_TIP, MIDDLE_TIP) < 0.45
+    extended = min(apart(INDEX_TIP, WRIST), apart(MIDDLE_TIP, WRIST)) > 1.3
+    folded = min(apart(RING_TIP, MIDDLE_TIP), apart(LITTLE_TIP, MIDDLE_TIP)) > 0.55
+    not_pinching = apart(THUMB_TIP, INDEX_TIP) > 0.5
     upright = hand[WRIST][1] > tip[1]
-    return bool(near and together and extended and upright)
+    return bool(near and together and extended and folded and not_pinching and upright)
 
 
 def pick_face(faces: list[Box], previous: Box | None) -> Box | None:

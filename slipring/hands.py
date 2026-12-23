@@ -15,7 +15,7 @@ from mediapipe.tasks.python import vision
 from .gesture import Box, HoldDetector, is_pose, pick_face
 
 MODELS = Path(__file__).resolve().parent.parent / "models"
-CROP = 1.3          # half-width of the hand crop, in face widths
+CROP = 2.2          # half-width of the hand crop, in face widths; tighter crops lose the hand when the head turns
 FACE_MEMORY = 2.0   # seconds to keep the last face while a hand hides it
 log = logging.getLogger(__name__)
 
@@ -24,11 +24,18 @@ def _image(bgr):
     return mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)))
 
 
+def neutral(bgr: np.ndarray) -> np.ndarray:
+    """Cancel coloured light. The hand model barely sees skin that looks teal. Tracking only, never shown."""
+    middle = np.median(bgr[::4, ::4].reshape(-1, 3), axis=0) + 1
+    table = np.clip(np.arange(256)[:, None] * middle.mean() / middle, 0, 255).astype(np.uint8)
+    return cv2.LUT(bgr, table.reshape(256, 1, 3))
+
+
 class HandTracker:
     def __init__(self, models: Path = MODELS):
         options = lambda name: tasks.BaseOptions(model_asset_path=str(models / name))
         self._hands = vision.HandLandmarker.create_from_options(vision.HandLandmarkerOptions(
-            base_options=options("hand.task"), running_mode=vision.RunningMode.VIDEO, num_hands=1,
+            base_options=options("hand.task"), running_mode=vision.RunningMode.VIDEO, num_hands=2,
             min_hand_detection_confidence=0.2, min_hand_presence_confidence=0.2, min_tracking_confidence=0.2))
         self._faces = vision.FaceDetector.create_from_options(vision.FaceDetectorOptions(
             base_options=options("face.tflite"), running_mode=vision.RunningMode.IMAGE, min_detection_confidence=0.4))
@@ -63,7 +70,7 @@ class HandTracker:
             return False
         crop[ya - y0:yb - y0, xa - x0:xb - x0] = frame[ya:yb, xa:xb]
         self._ms = max(self._ms + 1, int(t * 1000))  # MediaPipe needs strictly increasing times
-        result = self._hands.detect_for_video(_image(cv2.resize(crop, (512, 512))), self._ms)
+        result = self._hands.detect_for_video(_image(neutral(cv2.resize(crop, (512, 512), interpolation=cv2.INTER_AREA))), self._ms)
         return any(is_pose(np.array([[p.x * 2 * r + x0, p.y * 2 * r + y0] for p in hand]), face)
                    for hand in result.hand_landmarks)
 

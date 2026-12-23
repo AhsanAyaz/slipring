@@ -87,3 +87,15 @@ def test_first_face_is_the_largest():
 
 def test_no_faces():
     assert pick_face([], previous=FACE) is None
+
+
+def test_holding_glasses_is_not_the_pose():
+    h = hand((850, 320))
+    h[4] = h[8] + (20, 10)  # thumb pinches the index finger
+    assert not is_pose(h, FACE)
+
+
+def test_open_hand_is_not_the_pose():
+    h = hand((850, 320))
+    h[16], h[20] = h[12] + (20, 5), h[12] + (40, 15)  # ring and little fingers raised too
+    assert not is_pose(h, FACE)

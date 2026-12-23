@@ -25,3 +25,12 @@ Exact counts, and quiet versus talking, were not reported. Final confirmation: 1
 ## 2. Virtual camera in Google Meet
 `/dev/video42` "OBSBOT Virtual Camera" and `/dev/video43` "Slipring" both listed. Meet shows the test card from Slipring. **PASS.**
 Seen in the computer's own preview; smoothness on a second device not reported, covered again by the Task 8 soak.
+
+## 3. Gesture
+| Detector | 20 cued gestures | Trying to fool it, 2 min 41 s |
+|---|---|---|
+| First version | 5 caught (left hand only) | 9 false triggers |
+| Fixed | 20 caught (one began 0.3 s before its cue) | 0 false triggers |
+
+Causes: teal light hid the right hand from the model; the crop lost the hand when the head turned; the rule ignored folded fingers.
+Caution: the fix was tuned on this same footage. The remaining recording (steps 4 to 15) is the fair test. **Gate still open.**
