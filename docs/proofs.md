@@ -39,3 +39,11 @@ Caution: the fix was tuned on this same footage. The remaining recording (steps 
 The face was tracked in every sampled frame. The closest lookalike held for 0.27 s of the 0.4 s needed (wiping the forehead).
 Together with the first part, that is 10 min 45 s of trying to fool it. **PASS.**
 Still tuned on its own footage: the 20 out of 20. Task 10 repeats 20 gestures live.
+
+## 4. Camera lock
+Run 1: once locked, the background moved at most 0.6% on stepping out and 0.2% on returning (limit 5%). But locking itself
+changed the picture: 28% brighter at the left, pink instead of teal, softer face.
+Cause, measured with `tools/camera_probe.py`: in automatic the camera reports stored numbers, not the ones in use, and
+jumps to them when switched to manual. Automatic exposure also needs about 6 s to settle.
+Fix: `lock()` measures the automatic picture and searches for exposure, gain, red, blue and focus that reproduce it.
+**Gate open:** waiting for run 2 with a person.

@@ -12,9 +12,12 @@ import numpy as np
 
 SAVED = Path.home() / ".local/state/slipring/camera.json"
 AUTO_OFF = {"auto_exposure": 1, "white_balance_automatic": 0, "focus_automatic_continuous": 0}  # exposure 1 is Manual
-MANUAL = ("exposure_time_absolute", "gain", "white_balance_temperature", "focus_absolute")
+# This camera uses whichever of temperature or red/blue was written last. Locking uses red/blue.
+MANUAL = ("exposure_time_absolute", "gain", "red_balance", "blue_balance", "white_balance_temperature", "focus_absolute")
 LONGEST = 333    # exposure in 0.1 ms; longer would drop below 30 frames a second
 MAX_GAIN = 64
+COLOUR = 2.9     # how steeply red_balance and blue_balance act: colour ratio is about setting ** 2.9
+FOCUS = range(0, 33, 4)  # 0 is far; a seated person is around 8
 FRESH = 0.5      # seconds before the picture counts as stalled
 log = logging.getLogger(__name__)
 
@@ -45,28 +48,43 @@ def _holder(device):
     return min(found, key=lambda f: f[0] in ("pipewire", "wireplumber"), default=None)
 
 
-def match_exposure(target: float, measure, apply, exposure: int, gain: int) -> tuple[int, int]:
-    """Adjust exposure, then gain, until measure() is within 2% of target. Returns the best pair, applied."""
+def sharpness(frame: np.ndarray, box=None) -> float:
+    """Fine detail, independent of brightness. box is (x, y, w, h); without it, the middle of the picture."""
+    h, w = frame.shape[:2]
+    x, y, bw, bh = (max(0, int(v)) for v in box or (w * .35, h * .1, w * .3, h * .5))
+    grey = cv2.GaussianBlur(cv2.cvtColor(frame[y:y + bh, x:x + bw], cv2.COLOR_BGR2GRAY), (0, 0), 1.5)
+    return float(cv2.Laplacian(grey, cv2.CV_32F).var() / max(grey.mean(), 1) ** 2 * 1e5)
+
+
+def match_look(target: np.ndarray, measure, apply, tries: int = 12) -> dict[str, int]:
+    """Find exposure, gain, red and blue that reproduce the target average colour (blue, green, red)."""
+    use = {"exposure_time_absolute": LONGEST, "gain": 24, "red_balance": 120, "blue_balance": 140}
+    tint = lambda c: np.array([c[2] / c[1], c[0] / c[1]])  # red, blue against green
     best = None
-    for _ in range(10):
-        apply(exposure, gain)
-        now = measure()
-        error = abs(now / target - 1)
+    for _ in range(tries):
+        apply(use)
+        now = np.maximum(measure(), 1)
+        brighter, colour = target[1] / now[1], tint(target) / tint(now)
+        error = max(abs(brighter - 1), *abs(colour - 1))
         if best is None or error < best[0]:
-            best = (error, exposure, gain)
-        if error <= 0.01:
+            best = (error, use)
+        if error <= 0.015:
             break
-        light = exposure * gain * float(np.clip(target / max(now, 1), 0.3, 3)) ** 2.2  # pixel values are gamma encoded
-        gain = int(np.clip(np.ceil(light / LONGEST), 1, MAX_GAIN))
-        exposure = int(np.clip(round(light / gain), 1, LONGEST))
-    if best[1:] != (exposure, gain) or error > 0.01:
-        apply(*best[1:])
-    return best[1:]
+        light = use["exposure_time_absolute"] * use["gain"] * float(np.clip(brighter, 0.3, 3)) ** 1.8
+        gain = light / LONGEST
+        gain = round(gain) if gain >= 8 else np.ceil(gain)  # below 8, gain steps are coarse, so exposure does the rest
+        gain = int(np.clip(gain, 1, MAX_GAIN))
+        red, blue = np.clip(colour, 0.3, 3) ** (1 / COLOUR) * (use["red_balance"], use["blue_balance"])
+        use = {"exposure_time_absolute": LONGEST if gain >= 8 else int(np.clip(round(light / gain), 1, LONGEST)),
+               "gain": gain, "red_balance": int(np.clip(round(red), 0, 255)), "blue_balance": int(np.clip(round(blue), 0, 255))}
+    if best[1] != use:
+        apply(best[1])
+    return best[1]
 
 
 class Camera:
-    def __init__(self, device: str = "/dev/video0", saved: Path = SAVED, opener=_open, settle: float = 0.5):
-        self._device, self._saved, self._opener, self._settle = device, saved, opener, settle
+    def __init__(self, device: str = "/dev/video0", saved: Path = SAVED, opener=_open, pace: float = 1.0):
+        self._device, self._saved, self._opener, self._pace = device, saved, opener, pace
         self._newest, self._locked, self._closing = None, None, threading.Event()
         self._cap = None
         if saved.exists():  # a previous run was killed while locked
@@ -128,36 +146,54 @@ class Camera:
 
     def _apply(self, values: dict[str, int]):
         for name in (*AUTO_OFF, *MANUAL):  # automatic modes off first, or the values are ignored
-            self._write(name, values[name])
+            if name in values:
+                self._write(name, values[name])
 
-    def brightness(self) -> float:
-        """Typical picture brightness once the camera has reacted to a change, over a few frames."""
-        time.sleep(self._settle)
-        levels = []
-        for _ in range(5):
-            levels.append(float(self._newest[0][::8, ::8].mean()))
-            time.sleep(self._settle / 10)
-        return float(np.median(levels))
+    def _steady(self, window: float, least: float, most: float, tolerance: float) -> np.ndarray:
+        """Average colour (blue, green, red), once it has stopped changing. Times are in seconds."""
+        window, least, most = (v * self._pace for v in (window, least, most))
+        start, seen = time.monotonic(), []
+        while True:
+            time.sleep(0.02)
+            now = time.monotonic()
+            seen.append((now, self._newest[0][::8, ::8].reshape(-1, 3).mean(0)))
+            recent = np.array([c for t, c in seen if t >= now - window])
+            settled = (np.ptp(recent, axis=0) <= tolerance * recent.mean(0) + 0.5).all()
+            if now - start >= most or (now - start >= least and settled):
+                return np.median(recent, axis=0)
 
-    def lock(self):
-        """Hold the current automatic exposure, white balance and focus."""
-        target = self.brightness()
-        now = self._read()
+    def _find_focus(self, box) -> int:
+        """The sharpest focus. The camera will not say which focus its automatic mode chose."""
+        def score(focus):
+            self._write("focus_absolute", focus)
+            time.sleep(0.45 * self._pace)
+            shots = []
+            for _ in range(4):
+                shots.append(sharpness(self._newest[0], box))
+                time.sleep(0.04)
+            return float(np.median(shots))
+        scores = {f: score(f) for f in FOCUS}
+        top = max(scores, key=scores.get)
+        scores |= {f: score(f) for f in (top - 2, top + 2) if f >= 0}
+        best = max(scores, key=scores.get)
+        self._write("focus_absolute", best)
+        return best
+
+    def lock(self, face=None):
+        """Hold the current automatic picture: brightness, colour and focus. Takes about 20 seconds, person seated.
+
+        The camera reports stale numbers while automatic, and jumps to them when switched to manual. So this
+        measures the automatic picture and searches for settings that reproduce it. face is (x, y, w, h), for focus.
+        """
+        target = self._steady(window=2, least=5, most=15, tolerance=0.02)
         if not self._saved.exists():
             self._saved.parent.mkdir(parents=True, exist_ok=True)
             part = self._saved.with_suffix(".part")
-            part.write_text(json.dumps(now))
+            part.write_text(json.dumps(self._read()))
             part.replace(self._saved)
-        locked = now | AUTO_OFF
-        self._apply(locked)
-
-        def expose(exposure, gain):
-            for name, value in (("exposure_time_absolute", exposure), ("gain", gain)):
-                if locked[name] != value:
-                    self._write(name, value)
-                    locked[name] = value
-        match_exposure(target, self.brightness, expose, min(now["exposure_time_absolute"], LONGEST), now["gain"])
-        self._locked = locked
+        self._apply(AUTO_OFF)
+        look = match_look(target, lambda: self._steady(window=0.25, least=0.8, most=1.5, tolerance=0.01), self._apply)
+        self._locked = AUTO_OFF | look | {"focus_absolute": self._find_focus(face)}
 
     def restore(self):
         """Put back the settings from before lock(). Safe to call at any time."""
@@ -170,6 +206,7 @@ class Camera:
             log.warning("Ignoring a damaged %s", self._saved)
             self._saved.unlink()
             return
+        self._apply(AUTO_OFF)  # the camera ignores manual values while automatic is on
         for name in MANUAL:
             if name in originals:
                 self._write(name, originals[name])

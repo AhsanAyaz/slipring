@@ -10,7 +10,7 @@ from pathlib import Path
 
 import cv2
 
-from slipring.camera import Camera, CameraBusy, CameraMissing
+from slipring.camera import AUTO_OFF, Camera, CameraBusy, CameraMissing
 
 OUT = Path(__file__).resolve().parent.parent / "reference"
 NAMES = ("auto_exposure", "white_balance_automatic", "focus_automatic_continuous", "exposure_time_absolute", "gain",
@@ -70,6 +70,8 @@ def main(pace=1.0):
             cv2.imwrite(str(OUT / "probe" / f"{i:02d} {label}.jpg"), frame)
             results.append({"step": label, "refused": refused, "reads_back": values(), "t_b_g_r_sharp": series})
     finally:
+        for name, off in AUTO_OFF.items():  # manual values are ignored while automatic is on
+            ctl(f"--set-ctrl={name}={off}")
         for name in reversed(NAMES):  # values first, automatic modes last
             ctl(f"--set-ctrl={name}={before[name]}")
         after = values()

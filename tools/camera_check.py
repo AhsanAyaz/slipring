@@ -1,4 +1,4 @@
-"""Check the camera lock with a person: sit, step out, sit back.   Takes about a minute. Restores the camera afterwards.
+"""Check the camera lock with a person: sit, step out, sit back.   Takes about 80 seconds. Restores the camera afterwards.
 
 Writes reference/camera-check.avi (personal, git-ignored) and prints a verdict.
 """
@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 
 from slipring.audio import Player
-from slipring.camera import Camera, CameraBusy, CameraMissing
+from slipring.camera import Camera, CameraBusy, CameraMissing, sharpness
 from slipring.hands import HandTracker
 from slipring.sounds import arrive
 
@@ -23,13 +23,9 @@ def background(frame):
     return np.array([frame[:int(h * .7), :w // 5].mean(), frame[:h // 2, int(w * .88):].mean()])
 
 
-def sharpness(tracker, frame):
+def face_in(tracker, frame):
     tracker._face = None
-    face = tracker._find_face(frame, 0.0)
-    if face is None:
-        return None
-    x, y, w, h = (max(0, int(v)) for v in face)
-    return float(cv2.Laplacian(cv2.cvtColor(frame[y:y + h, x:x + w], cv2.COLOR_BGR2GRAY), cv2.CV_64F).var())
+    return tracker._find_face(frame, 0.0)
 
 
 def main():
@@ -37,6 +33,7 @@ def main():
         cam = Camera()
     except (CameraBusy, CameraMissing) as e:
         raise SystemExit(str(e))
+    tracker = HandTracker()
     player, marks, started = Player(targets=(None,)), [], time.monotonic()
     video = cv2.VideoWriter(str(OUT / "camera-check.avi"), cv2.VideoWriter_fourcc(*"MJPG"), 30, (1920, 1080))
     last = 0.0
@@ -61,30 +58,37 @@ def main():
         return still, kept[-1]
 
     try:
-        auto, auto_sharp = film("auto", 6, "Sit normally, look at the screen. 6 seconds.")
+        auto, auto_frame = film("auto", 8, "Sit normally, look at the screen. 8 seconds.")
         before = cam._read()
-        print("\n>>> Locking. Stay still...", flush=True)
-        cam.lock()
+        print("\n>>> Locking. Stay still, about 20 seconds. The picture will change...", flush=True)
+        begun = time.monotonic()
+        cam.lock(face_in(tracker, auto_frame))
+        took = round(time.monotonic() - begun, 1)
         locked = cam._locked
-        seated, _ = film("seated", 4, "Locked. Stay seated. 4 seconds.")
+        seated, seated_frame = film("seated", 4, "Locked. Stay seated. 4 seconds.")
         empty, _ = film("empty", 15, "STEP OUT now, chair back in place. Come back when you hear the chime. 15 seconds.")
         player.play(arrive())
-        back, back_sharp = film("back", 14, "Sit back down and look at the screen. 14 seconds.")
+        back, back_frame = film("back", 14, "Sit back down and look at the screen. 14 seconds.")
         real = cam._read()
     finally:
         video.release()
         cam.close()
         player.close()
-    tracker = HandTracker()
     change = lambda a, b: np.round(100 * (background(b) / background(a) - 1), 1).tolist()
-    report = {"auto_values": before, "locked_values": locked, "read_back": real, "phases": marks,
+    colour = lambda f: f[::8, ::8].reshape(-1, 3).mean(0).round(1).tolist()
+    detail = lambda f: (lambda face: round(sharpness(f, face), 1) if face else None)(face_in(tracker, f))
+    report = {"lock_seconds": took, "auto_values": before, "locked_values": locked, "read_back": real, "phases": marks,
               "background_change_percent": {"by locking": change(auto, seated), "stepping out": change(seated, empty),
                                             "sitting back": change(seated, back)},
-              "face_sharpness": {"auto": sharpness(tracker, auto_sharp), "after returning": sharpness(tracker, back_sharp)}}
+              "average_blue_green_red": {"auto": colour(auto), "locked": colour(seated)},
+              "face_sharpness": {"auto": detail(auto_frame), "locked": detail(seated_frame), "back": detail(back_frame)}}
     (OUT / "camera-check.json").write_text(json.dumps(report, indent=1))
     print("\n" + json.dumps(report, indent=1))
-    worst = max(abs(v) for pair in report["background_change_percent"].values() for v in pair)
-    print(f"\nLargest background change: {worst}% (limit 5%). Camera settings are back to normal.")
+    for name, pair in report["background_change_percent"].items():
+        worst = max(abs(v) for v in pair)
+        print(f"{'ok  ' if worst < 5 else 'FAIL'} background change {name}: {worst:.1f}% (limit 5%)")
+    now = cam._read()
+    print("Camera settings are back to normal." if now == before else f"Settings NOT fully restored: {before} -> {now}")
 
 
 if __name__ == "__main__":
