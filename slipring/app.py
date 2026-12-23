@@ -6,12 +6,12 @@ import pyvirtualcam
 from .audio import Player, VirtualMic
 from .blink import H, W, Blink
 from .camera import Camera
+from .config import Config, load
 from .engine import FPS, Engine
 from .hands import HandWatcher
 from .matte import Matte
 
 OUTPUT = "/dev/video43"
-SHURE = "alsa_input.usb-Shure_Inc_Shure_MV7-00.mono-fallback"
 
 
 class Sink:
@@ -21,18 +21,19 @@ class Sink:
 
 
 @contextmanager
-def assemble(camera: str = "/dev/video0", mic: str = SHURE, hold: float = 0.4, vanish=None, arrive=None, say=print):
+def assemble(settings: Config | None = None, say=print):
     """A ready Engine. Call its run() on this same thread. The virtual mic stays up afterwards, so a call keeps its voice."""
-    voice, undo = VirtualMic(mic), []
+    settings = settings or load()
+    voice, undo = VirtualMic(settings.mic), []
     try:
-        cam = Camera(camera)
+        cam = Camera(settings.camera)
         undo.append(cam.close)
         voice.up()
         voice.mute_voice(False)  # the indicator must be right from the start
         for part in (player := Player(), blink := Blink(), sink := Sink()):
             undo.append(part.close)
-        yield Engine(cam, Matte(), lambda on_event: HandWatcher(on_event, hold=hold), blink, player, sink,
-                     mic=voice, hold=hold, vanish=vanish, arrive=arrive, say=say)
+        yield Engine(cam, Matte(), lambda on_event: HandWatcher(on_event, hold=settings.hold), blink, player, sink,
+                     mic=voice, hold=settings.hold, vanish=settings.vanish, arrive=settings.arrive, say=say)
     finally:
         for close in reversed(undo):
             close()

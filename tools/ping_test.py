@@ -7,9 +7,11 @@ import time
 import numpy as np
 
 from slipring.audio import MIC, BUS, Player, VirtualMic
-from slipring.sounds import RATE, arrive, vanish
+from slipring.config import load
+from slipring.sounds import RATE
 
-mic = VirtualMic("alsa_input.usb-Shure_Inc_Shure_MV7-00.mono-fallback")
+settings = load()  # whichever sounds are configured
+mic = VirtualMic(settings.mic)
 action = sys.argv[1] if len(sys.argv) > 1 else "pings"
 
 if action == "down":
@@ -24,7 +26,7 @@ elif action == "pings":
     time.sleep(1)
     for i in range(count):
         print(f"{i + 1} of {count}: {'arrive' if i % 2 else 'vanish'}", flush=True)
-        player.play(arrive() if i % 2 else vanish())
+        player.play(settings.arrive if i % 2 else settings.vanish)
         time.sleep(3)
     player.close()
 elif action == "selfcheck":  # voice muted throughout; the capture is deleted on exit
@@ -35,7 +37,7 @@ elif action == "selfcheck":  # voice muted throughout; the capture is deleted on
         rec = subprocess.Popen(["pw-cat", "--record", "--raw", "--format=f32", "--channels=1", f"--rate={RATE}",
                                 "--latency=10ms", f"--target={MIC}", "-"], stdout=captured)
         time.sleep(1.5)
-        player.play(vanish())
+        player.play(settings.vanish)
         time.sleep(1.5)
         rec.terminate()
         rec.wait()
