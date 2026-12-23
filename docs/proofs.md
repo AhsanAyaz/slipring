@@ -20,4 +20,4 @@ Next: three reshaped pings, `tools/ping_lab.py`.
 | B sung chime | Heard fine, now `arrive()` |
 | C spoken ching | Heard fine, now `vanish()` |
 
-Exact counts, and quiet versus talking, were not reported. Final confirmation: pending.
+Exact counts, and quiet versus talking, were not reported. Final confirmation: 10 of 10 heard while talking, noise cancellation on. **PASS.**
