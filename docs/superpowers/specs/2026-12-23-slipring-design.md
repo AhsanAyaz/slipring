@@ -1,6 +1,6 @@
 # Slipring: design
 
-Status: draft, awaiting approval.
+Status: approved by the user on 2026-12-23.
 
 ## Intent
 Vanish from and appear in online meetings with a held gesture, a hard blink and a ping. Made for the fun of
@@ -100,12 +100,15 @@ Shure MV7 mic -> virtual mic "Slipring Mic" <- hum and ping      (also played lo
 | Room changed since the photo | Local warning suggesting a retake |
 
 ## Constraints
+- **Must work: Google Meet in Chrome** on this machine. Other meeting apps are best effort.
+- The user wears headphones, so hum and ping play locally with no echo handling. Slipring reminds them at start.
 - System changes (loopback device, Hyprland binds) are shown to the user and applied only with their approval.
 - The outline model used in the spike, Robust Video Matting, is GPL-3.0. Fine for personal use; revisit before sharing.
 - Only one program can read the camera, so OBS must use the Slipring device rather than the camera.
 
 ## Prove first, in this order
-1. **Ping through Zoom/Meet noise suppression.** If it is swallowed, use the app's original-sound setting or reshape it.
+1. **Ping through Google Meet in Chrome**, heard from a second participant, with Meet's noise cancellation on and off.
+   If it is swallowed when on, reshape the ping first; turning noise cancellation off is the fallback.
 2. **Whole live pipeline** holds 30 fps for 30 minutes, with under 100 ms added delay, while a call is running.
 3. **Gesture reliability** on a longer recording: many gestures, plus talking, scratching and adjusting glasses.
 4. **Exposure, white-balance and focus lock** works on this camera, and the room does not visibly jump.
