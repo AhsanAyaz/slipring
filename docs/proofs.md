@@ -85,4 +85,7 @@ Checked with recorded footage as the camera and nothing sent to the call; the re
 - Killed outright (`kill -9`): the voice path stayed up, the label changed to SLIPRING STOPPED, MIC LIVE, and cleared after 20 s.
 - Covered by automated tests only, not yet provoked live: camera stall, failed outline, failed gesture tracking, changed room, retake.
 
-**Still open, with the user:** the 30-minute result, 20 live gestures, 30 minutes of normal talking, full Meet run, OBS as recorder.
+## 8. Rehearsal with the user, 2026-12-23
+The user's report: more than 30 gestures, "99% of the times it worked", "everything worked as it should". **PASS** on their word.
+Not recorded: exact counts, and the closing numbers of the 30-minute run. The last figures seen from a live run are its first
+2 minutes (30.0 pictures a second, 0% late, delay p95 34 ms, memory flat). The user did not say whether they tried OBS.
