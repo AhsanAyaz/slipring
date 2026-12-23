@@ -33,9 +33,10 @@ automatically joining or leaving calls.
 3. Stand-alone virtual camera app replacing OBS. Most control, but rebuilds what OBS does.
 
 ## User experience
-1. Start Slipring. It moves nothing on the camera. It asks the person to step out, putting the chair back.
-2. When the scene has been still and person-free for 1 s, it locks exposure and white balance, takes the room photo,
-   and confirms with a beep. Focus, pan, tilt and zoom must not change afterwards.
+1. Start Slipring, seated in the normal spot, with the camera's AI tracking already turned off by the user. Slipring lets
+   exposure, white balance and focus settle on the seated person, then locks all three. It never pans, tilts or zooms.
+2. It asks the person to step out, putting the chair back. When the scene has been still and person-free for 1 s, it
+   takes the room photo with those same locked settings and confirms with a beep.
 3. State is GONE. Join the call, gesture, appear.
 4. Gesture again to vanish.
 
@@ -45,7 +46,7 @@ automatically joining or leaving calls.
 | Toggle hotkey | Toggle; works even if tracking has failed |
 | Retake hotkey | New room photo; refused while a person is visible |
 | Mute hotkey | Mute/unmute voice only, never the ping |
-| Quit | Restore the camera's previous exposure and white-balance settings |
+| Quit | Restore the camera's previous exposure, white-balance and focus settings |
 
 While GONE, a small always-visible local indicator says **INVISIBLE, MIC LIVE** (or MIC MUTED). It must never appear in
 the meeting video. It will show in a full-screen share, so its position is configurable.
@@ -56,12 +57,15 @@ the hand has been away for 0.5 s, so one hold cannot fire twice.
 Spike finding: whole-frame hand detection failed entirely. Video-mode tracking on a crop around the last known face
 caught 2 of 2 gestures, with 0 false triggers in about 37 s of footage. Checks took about 36 ms on CPU, so they run on their own
 thread using the newest frame, never blocking video. Hold is measured in time, not frames.
+If both targets cannot be met, **no false fires wins**: lengthen the hold first (up to 0.8 s), then rely on the hotkey.
 
 ## Blink (about 0.13 s)
 Body brightens with a coral rim; solid white silhouette over the room photo; silhouette pinches inward; four-point
 glint; gone. The room gives a small decaying shudder (about 0.3 s). Arrival is the reverse, without the shudder.
 Fix from spike: the pinched silhouette must not show a flat cut at the frame's bottom edge.
-Reference: `take-three.mp4` from the spike (throwaway code; do not build on it).
+Reference: `reference/take-three.mp4` is the look and timing to match; `reference/render3.py` has the exact colours,
+curves and pitches. It is throwaway code: read values from it, do not build on it. `reference/` is personal footage and
+is git-ignored.
 
 ## Sound
 A faint hum rises during the hold and stops if the hold is abandoned. The ping lands on the white silhouette frame.
@@ -103,7 +107,8 @@ Shure MV7 mic -> virtual mic "Slipring Mic" <- hum and ping      (also played lo
 ## Prove first, in this order
 1. **Ping through Zoom/Meet noise suppression.** If it is swallowed, use the app's original-sound setting or reshape it.
 2. **Whole live pipeline** holds 30 fps for 30 minutes, with under 100 ms added delay, while a call is running.
-3. **Exposure lock** works on this camera, and the room does not visibly jump.
+3. **Gesture reliability** on a longer recording: many gestures, plus talking, scratching and adjusting glasses.
+4. **Exposure, white-balance and focus lock** works on this camera, and the room does not visibly jump.
 
 ## Done when
 - 20 deliberate gestures: at least 19 fire. 30 minutes of normal talking: 0 fire.
