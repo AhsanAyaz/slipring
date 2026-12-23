@@ -58,3 +58,14 @@ Face sharpness 55 in automatic, 60 locked, 67 on returning. Settings restored af
 Stepping out is over the 5% limit, but it is the room's light and not the camera: walls lose 4 to 7%, the door frame 0%,
 and the area the person was shading gets brighter. A camera adjustment would move everything together.
 **Lock: PASS.** The light change itself must be corrected by the room photo's brightness match (Task 7) and judged there.
+
+## 5. Effect and room photo
+Speed at 1080p on the RTX 2070 Super, p95: outline 12.1 ms (limit 20), effect at most 9.2 ms (limit 12).
+Room photo against the real room while seated, on both camera-check recordings (left wall, top right):
+| Recording | Unmatched | Matched |
+|---|---|---|
+| Run 1 | -4.3%, -2.7% | -1.4%, 0.2% |
+| Run 2 | -4.7%, -6.8% | -0.8%, -3.4% |
+
+Worst moment of each recording, before and after. Under the 5% limit. Car lights outside the window first blocked the photo; they no longer do.
+Look: `reference/look-gesture.mp4` (fired by the real gesture) and `reference/look-locked.mp4`. **Waiting for the user's approval.**
