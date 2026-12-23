@@ -210,6 +210,17 @@ def test_busy_names_the_program(ctl, tmp_path, monkeypatch):
     assert e.value.pid == 4242
 
 
+def test_a_busy_camera_keeps_the_settings_of_whoever_is_using_it(ctl, tmp_path, monkeypatch):
+    ctl.saved.parent.mkdir()
+    ctl.saved.write_text(json.dumps(AUTO | MANUAL))  # written by the Slipring that is running
+    monkeypatch.setattr(Capture, "plugged", False)
+    script(tmp_path / "fake" / "fuser", "#!/bin/bash\necho 4242\n")
+    script(tmp_path / "fake" / "ps", "#!/bin/bash\necho slipring\n")
+    with pytest.raises(CameraBusy):
+        ctl.camera()
+    assert ctl.writes() == [] and ctl.saved.exists()
+
+
 def test_missing_camera_says_so(ctl, tmp_path, monkeypatch):
     monkeypatch.setattr(Capture, "plugged", False)
     script(tmp_path / "fake" / "fuser", "#!/bin/bash\nexit 1\n")

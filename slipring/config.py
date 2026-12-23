@@ -26,6 +26,8 @@ hold = 0.4
 
 # Where the INVISIBLE label sits: {", ".join(CORNERS)}
 indicator_corner = "top-right"
+# Which screen shows it: "all", or one name from `hyprctl monitors`, such as the one you never share
+indicator_monitor = "all"
 
 camera = "/dev/video0"
 mic = "{SHURE}"
@@ -42,6 +44,7 @@ class Config:
     arrive: np.ndarray
     hold: float = 0.4
     indicator_corner: str = "top-right"
+    indicator_monitor: str = "all"
     camera: str = "/dev/video0"
     mic: str = SHURE
 
@@ -87,7 +90,7 @@ def load(home: Path = HOME) -> Config:
             given = tomllib.loads(path.read_text())
         except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
             raise ConfigError(f"{path} cannot be read: {e}") from None
-    known = ("vanish_sound", "arrive_sound", "hold", "indicator_corner", "camera", "mic")
+    known = ("vanish_sound", "arrive_sound", "hold", "indicator_corner", "indicator_monitor", "camera", "mic")
     for key, value in given.items():
         if key not in known:
             raise ConfigError(f"{key}: unknown setting. Known: {', '.join(known)}")

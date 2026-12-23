@@ -1,0 +1,124 @@
+"""The slipring command: run | toggle | retake | mute | status | quit"""
+import json
+import signal
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+from .control import SOCKET, AlreadyRunning, NotRunning, Server, send
+
+RETAKE_PATIENCE = 30  # seconds to step out after pressing the key
+REMINDER = """Slipring. Before you start:
+  - Wear headphones, or the call will hear the sounds twice.
+  - Turn the camera's own AI tracking off.
+  - In the call, choose camera "Slipring" and mic "Slipring-Mic".
+"""
+
+
+def commands(engine) -> dict:
+    def toggle():
+        ok = engine.toggle()
+        return {"ok": ok, "message": "" if ok else "Not now: still starting, mid-blink, or the camera has stopped."}
+
+    def retake():
+        ok = engine.retake(patience=RETAKE_PATIENCE)
+        return {"ok": ok, "message": f"Step out within {RETAKE_PATIENCE} seconds." if ok else "Not now: still starting."}
+
+    def mute():
+        muted = not engine.status()["mic_muted"]
+        engine.mute(muted)
+        return {"ok": True, "message": "Mic muted." if muted else "Mic live."}
+
+    def quit():
+        engine.stop()
+        return {"ok": True, "message": "Stopping."}
+    return {"toggle": toggle, "retake": retake, "mute": mute, "status": lambda: {"ok": True} | engine.status(), "quit": quit}
+
+
+def _assemble():
+    from .app import assemble
+    return assemble
+
+
+def _start_label(settings):
+    """The label runs under the system Python, which has GTK."""
+    try:
+        return subprocess.Popen(["/usr/bin/python3", str(Path(__file__).with_name("indicator.py")),
+                                 settings.indicator_corner, settings.indicator_monitor],
+                                stdin=subprocess.PIPE, text=True)
+    except OSError as e:
+        print(f"No on-screen label: {e}", file=sys.stderr)
+
+
+def _feed_label(engine, label, done):
+    try:
+        while not done.wait(0.1):
+            label.stdin.write(json.dumps(engine.status()) + "\n")
+            label.stdin.flush()
+        label.stdin.write(json.dumps({"quit": True}) + "\n")
+        label.stdin.close()
+    except OSError:
+        print("The on-screen label has stopped. Your mic may still be live while you are invisible.", file=sys.stderr)
+
+
+def run() -> int:
+    from . import config
+    from .audio import MicMissing
+    from .camera import CameraBusy, CameraMissing
+
+    try:
+        config.create(config.HOME)
+        settings = config.load(config.HOME)
+        print(REMINDER, flush=True)
+        running = {}
+        server = Server(running, SOCKET)  # first, so a second start never touches the camera
+    except (config.ConfigError, AlreadyRunning) as e:
+        print(e, file=sys.stderr)
+        return 1
+    try:
+        with _assemble()(settings, say=lambda text: print(text, flush=True)) as engine:
+            for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+                signal.signal(number, lambda *_: engine.stop())
+            running.update(commands(engine))
+            label, done = _start_label(settings), threading.Event()
+            if label:
+                threading.Thread(target=_feed_label, args=(engine, label, done), daemon=True).start()
+            try:
+                engine.run()
+            finally:
+                done.set()
+                if label:
+                    label.wait(timeout=3)
+            muted = engine.status()["mic_muted"]
+    except (CameraBusy, CameraMissing, MicMissing) as e:
+        print(e, file=sys.stderr)
+        return 1
+    finally:
+        server.close()
+    print(f"Stopped. The camera's settings are back to normal. Slipring-Mic is still {'MUTED' if muted else 'LIVE'}.")
+    return 0
+
+
+def main(arguments=None) -> int:
+    arguments = sys.argv[1:] if arguments is None else arguments
+    if arguments == ["run"]:
+        return run()
+    if len(arguments) != 1 or arguments[0] not in ("toggle", "retake", "mute", "status", "quit"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    try:
+        answer = send(arguments[0], SOCKET)
+    except NotRunning as e:
+        print(e, file=sys.stderr)
+        return 1
+    if arguments[0] == "status" and answer["ok"]:
+        print(f"{answer['state']}, mic {'muted' if answer['mic_muted'] else 'live'}, {answer['fps']} pictures a second")
+        print(*answer["warnings"], sep="\n", end="\n" if answer["warnings"] else "")
+    elif answer.get("message"):
+        print(answer["message"], file=sys.stdout if answer["ok"] else sys.stderr)
+    return 0 if answer["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -92,8 +92,6 @@ class Camera:
         self._newest, self._locked, self._closing = None, None, threading.Event()
         self._settling = threading.Lock()
         self._cap = None
-        if saved.exists():  # a previous run was killed while locked
-            self.restore()
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
         end = time.monotonic() + 4
@@ -106,6 +104,8 @@ class Camera:
         if self._newest is None:
             self._stop()
             raise CameraMissing(f"No picture from {device}. Is the camera plugged in and awake?")
+        if saved.exists():  # a previous run was killed while locked. Not before this point: the camera may be another's
+            self.restore()
 
     # Frames
 
