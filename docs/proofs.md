@@ -69,3 +69,8 @@ Room photo against the real room while seated, on both camera-check recordings (
 
 Worst moment of each recording, before and after. Under the 5% limit. Car lights outside the window first blocked the photo; they no longer do.
 Look: `reference/look-gesture.mp4` (fired by the real gesture) and `reference/look-locked.mp4`. Approved by the user on 2026-12-23. **PASS.**
+
+## 6. Live engine
+Dry run: recorded footage as the camera, everything else real (GPU, hand tracking, `/dev/video43`), blinking every 1.7 s for 36 s:
+30.0 pictures a second, 0% late, 21 ms from decoded camera picture to output, memory steady at 1.6 GB.
+**Gate open:** 30 minutes live during a Meet call with `tools/soak.py`.

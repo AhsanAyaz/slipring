@@ -51,6 +51,12 @@ def arrive() -> np.ndarray:
     return _finish(tone * np.exp(-1.8 * t) + 0.5 * _bell(t, 1440, 5), t, 0.03, 0.15, EFFECT_PEAK)
 
 
+def ready() -> np.ndarray:
+    """A short beep for the user: the room photo is taken."""
+    t = _clock(0.35)
+    return _finish(_bell(t, 880, 6), t, 0.005, 0.1, HUM_PEAK * 2)
+
+
 def hum(seconds: float) -> np.ndarray:
     t = _clock(seconds)
     tone = np.sin(2 * np.pi * 110 * t) + 0.5 * np.sin(2 * np.pi * 165.5 * t) + 0.25 * np.sin(2 * np.pi * 331 * t)

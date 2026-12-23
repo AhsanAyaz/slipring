@@ -26,6 +26,10 @@ class CameraMissing(RuntimeError):
     pass
 
 
+class CameraClosed(RuntimeError):
+    pass
+
+
 class CameraBusy(RuntimeError):
     def __init__(self, program: str, pid: int):
         super().__init__(f"The camera is in use by {program} (process {pid}). Close it there, then start Slipring again.")
@@ -86,6 +90,7 @@ class Camera:
     def __init__(self, device: str = "/dev/video0", saved: Path = SAVED, opener=_open, pace: float = 1.0):
         self._device, self._saved, self._opener, self._pace = device, saved, opener, pace
         self._newest, self._locked, self._closing = None, None, threading.Event()
+        self._settling = threading.Lock()
         self._cap = None
         if saved.exists():  # a previous run was killed while locked
             self.restore()
@@ -149,12 +154,16 @@ class Camera:
             if name in values:
                 self._write(name, values[name])
 
+    def _pause(self, seconds: float):
+        if self._closing.wait(seconds):
+            raise CameraClosed("The camera was closed while settling")
+
     def _steady(self, window: float, least: float, most: float, tolerance: float) -> np.ndarray:
         """Average colour (blue, green, red), once it has stopped changing. Times are in seconds."""
         window, least, most = (v * self._pace for v in (window, least, most))
         start, seen = time.monotonic(), []
         while True:
-            time.sleep(0.02)
+            self._pause(0.02)
             now = time.monotonic()
             seen.append((now, self._newest[0][::8, ::8].reshape(-1, 3).mean(0)))
             recent = np.array([c for t, c in seen if t >= now - window])
@@ -166,11 +175,11 @@ class Camera:
         """The sharpest focus. The camera will not say which focus its automatic mode chose."""
         def score(focus):
             self._write("focus_absolute", focus)
-            time.sleep(0.45 * self._pace)
+            self._pause(0.45 * self._pace)
             shots = []
             for _ in range(4):
                 shots.append(sharpness(self._newest[0], box))
-                time.sleep(0.04)
+                self._pause(0.04)
             return float(np.median(shots))
         scores = {f: score(f) for f in FOCUS}
         top = max(scores, key=scores.get)
@@ -185,6 +194,10 @@ class Camera:
         The camera reports stale numbers while automatic, and jumps to them when switched to manual. So this
         measures the automatic picture and searches for settings that reproduce it. face is (x, y, w, h), for focus.
         """
+        with self._settling:
+            self._lock(face)
+
+    def _lock(self, face):
         target = self._steady(window=2, least=5, most=15, tolerance=0.02)
         if not self._saved.exists():
             self._saved.parent.mkdir(parents=True, exist_ok=True)
@@ -214,5 +227,7 @@ class Camera:
             self._saved.unlink()
 
     def close(self):
-        self.restore()
+        self._closing.set()  # ends any settling first, so nothing is written after the restore
+        with self._settling:
+            self.restore()
         self._stop()

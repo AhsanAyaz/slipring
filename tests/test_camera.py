@@ -1,12 +1,13 @@
 import json
 import os
+import threading
 import time
 
 import cv2
 import numpy as np
 import pytest
 
-from slipring.camera import Camera, CameraBusy, CameraMissing
+from slipring.camera import Camera, CameraBusy, CameraClosed, CameraMissing
 
 AUTO = {"auto_exposure": 0, "white_balance_automatic": 1, "focus_automatic_continuous": 1}
 MANUAL = {"exposure_time_absolute": 330, "gain": 1, "white_balance_temperature": 3700, "red_balance": 136,
@@ -142,6 +143,18 @@ def test_close_restores(ctl):
     cam.lock()
     cam.close()
     assert ctl.values() == before
+
+
+def test_quitting_while_settling_restores_and_stops(ctl):
+    before = ctl.values()
+    cam = ctl.camera()
+    settling = threading.Thread(target=lambda: pytest.raises(CameraClosed, cam.lock))
+    settling.start()
+    assert wait(lambda: ctl.values()["auto_exposure"] == 1)
+    cam.close()
+    settling.join(timeout=1)
+    assert not settling.is_alive()
+    assert ctl.values() == before and not ctl.saved.exists()
 
 
 def test_locking_twice_keeps_the_first_originals(ctl):

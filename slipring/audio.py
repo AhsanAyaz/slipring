@@ -131,10 +131,12 @@ class Player:
 
     def __init__(self, targets=(BUS, None)):
         self._outputs, self._ids = [_Output(t) for t in targets], itertools.count(1)
+        self._local = [o for o, t in zip(self._outputs, targets) if t is None]
 
-    def play(self, samples: np.ndarray) -> int:
+    def play(self, samples: np.ndarray, local: bool = False) -> int:
+        """Start a sound. local keeps it out of the call."""
         key = next(self._ids)
-        for output in self._outputs:
+        for output in self._local if local else self._outputs:
             output.mixer.add(key, samples)
         return key
 
