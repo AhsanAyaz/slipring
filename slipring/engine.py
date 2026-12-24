@@ -251,7 +251,8 @@ class Engine:
         rows = np.flatnonzero((person > 0.5).any(1))
         top = 2 * int(rows[0])
         columns = np.flatnonzero((person[rows[0]:rows[0] + 90] > 0.5).any(0))  # the head
-        self._camera.lock((2 * int(columns.mean()) - 140, top + 60, 280, 300))
+        if self._camera.lock((2 * int(columns.mean()) - 140, top + 60, 280, 300)) is False:
+            self._say("This camera's settings cannot be locked, so the room may change brightness a little when you vanish.")
         self._locked, self._capture = True, RoomCapture()
         self._say("Now step out of the picture and put the chair back. Wait for the beep.")
 

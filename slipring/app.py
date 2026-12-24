@@ -4,15 +4,14 @@ import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 
-import pyvirtualcam
-
 from .audio import Player, VirtualMic
 from .blink import H, W, Blink
 from .camera import Camera
 from .config import Config, SetupError, load
-from .engine import FPS, Engine
+from .engine import Engine
 from .hands import MODELS, HandWatcher
 from .matte import Matte
+from .output import VirtualCamera
 
 OUTPUT = "/dev/video43"
 NEEDED = ("rvm.onnx", "hand.task", "face.tflite")
@@ -21,7 +20,7 @@ log = logging.getLogger(__name__)
 
 class Sink:
     def __init__(self, device: str = OUTPUT):
-        self._camera = pyvirtualcam.Camera(W, H, FPS, device=device, fmt=pyvirtualcam.PixelFormat.BGR)
+        self._camera = VirtualCamera(device)
         self.send, self.close = self._camera.send, self._camera.close
 
 
@@ -47,11 +46,15 @@ def assemble(settings: Config | None = None, say=print):
     """A ready Engine. Call its run() on this same thread. The virtual mic stays up afterwards, so a call keeps its voice."""
     settings = settings or load()
     _check()
-    voice, undo = VirtualMic(settings.mic), []
+    undo = []
     try:
         cam = Camera(settings.camera)
         undo.append(cam.close)
+        height, width = cam.latest()[0].shape[:2]
+        if (width, height) != (W, H):
+            raise SetupError(f"Slipring needs a camera that gives {W}x{H}. {settings.camera} gives {width}x{height}.")
         try:
+            voice = VirtualMic(settings.mic)
             voice.up()  # leaves an existing mute alone: opening the mic must be the user's own doing
             player = Player()
         except (subprocess.CalledProcessError, OSError) as e:

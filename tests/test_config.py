@@ -75,3 +75,7 @@ def test_a_silent_file_is_refused(home):
     tone(home / "sounds/quiet.wav", level=0)
     with pytest.raises(config.ConfigError, match="vanish_sound.*silent"):
         write(home, 'vanish_sound = "sounds/quiet.wav"')
+
+
+def test_nobody_elses_microphone_by_default(home):
+    assert config.load(home).mic == ""

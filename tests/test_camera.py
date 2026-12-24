@@ -245,3 +245,22 @@ def test_locking_keeps_the_automatic_picture(ctl, monkeypatch, truth):
     assert abs(now["focus_absolute"] - Capture.truth["focus_absolute"]) <= 2
     assert now["exposure_time_absolute"] <= 333  # longer would drop below 30 frames a second
     cam.close()
+
+
+def test_a_camera_without_these_controls_is_left_alone(ctl):
+    """Most webcams have no red or blue balance, for example."""
+    (ctl.saved.parent.parent / "fake/v4l2-ctl").write_text("""#!/bin/bash
+echo "$*" >> "$FAKE/calls"
+echo "unknown control 'red_balance'" >&2
+exit 1
+""")
+    cam = ctl.camera()
+    assert cam.lock() is False
+    cam.close()
+    assert ctl.writes() == [] and not ctl.saved.exists()
+
+
+def test_lock_says_when_it_worked(ctl):
+    cam = ctl.camera()
+    assert cam.lock() is True
+    cam.close()

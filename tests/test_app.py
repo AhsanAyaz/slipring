@@ -1,5 +1,6 @@
 import subprocess
 
+import numpy as np
 import pytest
 
 from slipring import app
@@ -25,6 +26,7 @@ def parts(monkeypatch, tmp_path):
 
             up = state = lambda self: log.append(f"{name} up") if False else None
             mute_voice = lambda self, m: log.append("mute changed")
+            latest = lambda self: (np.zeros((1080, 1920, 3), np.uint8), 0.0)
         return Part
     for name in ("Camera", "VirtualMic", "Player", "Blink", "Sink", "Matte", "Engine"):
         monkeypatch.setattr(app, name, part(name))
@@ -67,5 +69,12 @@ def test_missing_model_is_explained(parts):
 def test_sound_system_failure_is_explained_and_the_camera_restored(parts):
     parts[1].add("open Player")
     with pytest.raises(SetupError, match="sound"), app.assemble(Config(None, None)):
+        pass
+    assert "close Camera" in parts[0]
+
+
+def test_a_camera_that_is_not_1080p_is_explained(parts, monkeypatch):
+    monkeypatch.setattr(app.Camera, "latest", lambda self: (np.zeros((720, 1280, 3), np.uint8), 0.0))
+    with pytest.raises(SetupError, match="1280x720"), app.assemble(Config(None, None)):
         pass
     assert "close Camera" in parts[0]

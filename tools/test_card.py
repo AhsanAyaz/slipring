@@ -20,15 +20,17 @@ def card(n: int, t: float) -> np.ndarray:
 
 
 if __name__ == "__main__":
-    import pyvirtualcam
+    from slipring.output import VirtualCamera
 
     seconds = float(sys.argv[1]) if len(sys.argv) > 1 else 120
-    with pyvirtualcam.Camera(W, H, FPS, device="/dev/video43", fmt=pyvirtualcam.PixelFormat.BGR) as cam:
-        print(f"Sending to {cam.device} for {seconds:.0f}s. Ctrl+C to stop.", flush=True)
-        try:
-            for n in range(int(seconds * FPS)):
-                cam.send(card(n, time.time()))
-                cam.sleep_until_next_frame()
-        except KeyboardInterrupt:
-            pass
-        print(f"Done at {cam.current_fps:.1f} fps.")
+    cam, start = VirtualCamera("/dev/video43"), time.monotonic()
+    print(f"Sending to /dev/video43 for {seconds:.0f}s. Ctrl+C to stop.", flush=True)
+    try:
+        for n in range(int(seconds * FPS)):
+            cam.send(card(n, time.time()))
+            time.sleep(max(0, start + (n + 1) / FPS - time.monotonic()))
+    except KeyboardInterrupt:
+        pass
+    finally:
+        cam.close()
+    print(f"Done at {(n + 1) / (time.monotonic() - start):.1f} fps.")

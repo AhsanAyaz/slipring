@@ -2,8 +2,20 @@
 name = "slipring"
 version = "0.1.0"
 description = "Blink out of, and back into, your video meetings"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Muhammad Ahsan Ayaz" }]
 requires-python = ">=3.12,<3.13"
-dependencies = ["mediapipe>=1.5", "onnxruntime-gpu[cuda,cudnn]>=1.32", "moderngl>=5.13", "pyvirtualcam>=0.15", "numpy>=2.5"]
+dependencies = [
+    "mediapipe>=1.5",
+    "onnxruntime-gpu[cuda,cudnn]>=1.32",
+    "moderngl>=5.13",
+    "numpy>=2.5",
+]
+[project.urls]
+Repository = "https://github.com/AhsanAyaz/slipring"
+
 [project.scripts]
 slipring = "slipring.cli:main"
 [dependency-groups]

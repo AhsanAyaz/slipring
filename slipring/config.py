@@ -11,7 +11,6 @@ import numpy as np
 from . import sounds
 
 HOME = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "slipring"
-SHURE = "alsa_input.usb-Shure_Inc_Shure_MV7-00.mono-fallback"
 CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
 LONGEST = 5  # seconds of a sound file that are used
 DEFAULT = f'''# Slipring settings. Restart Slipring after a change.
@@ -30,7 +29,8 @@ indicator_corner = "top-right"
 indicator_monitor = "all"
 
 camera = "/dev/video0"
-mic = "{SHURE}"
+# Your microphone: a name from `pactl list short sources`. Empty means the computer's default one.
+mic = ""
 '''
 
 
@@ -50,7 +50,7 @@ class Config:
     indicator_corner: str = "top-right"
     indicator_monitor: str = "all"
     camera: str = "/dev/video0"
-    mic: str = SHURE
+    mic: str = ""
 
 
 def _sound(key: str, path: Path) -> np.ndarray:

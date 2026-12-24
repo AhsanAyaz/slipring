@@ -130,3 +130,16 @@ def test_state_when_sound_itself_is_down(mic, monkeypatch):
         raise subprocess.CalledProcessError(1, "pactl")
     monkeypatch.setattr(audio, "pactl", broken)
     assert mic.state().lost
+
+
+def test_no_microphone_named_means_the_computers_own_choice(fake_pactl, monkeypatch):
+    monkeypatch.setattr(audio, "pactl", lambda *a: "webcam\n" if a == ("get-default-source",) else fake_pactl(*a))
+    mic = VirtualMic("")
+    mic.up()
+    assert mic.source == "webcam" and mic.state().problem == "The call hears shure, not your microphone. Is it plugged in?"
+
+
+def test_our_own_virtual_mic_is_never_its_own_source(fake_pactl, monkeypatch):
+    monkeypatch.setattr(audio, "pactl", lambda *a: "slipring_mic\n" if a == ("get-default-source",) else fake_pactl(*a))
+    with pytest.raises(MicMissing, match="config"):
+        VirtualMic("")

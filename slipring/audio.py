@@ -41,8 +41,11 @@ def _modules():
 
 
 class VirtualMic:
-    def __init__(self, source: str):
-        self.source = source
+    def __init__(self, source: str = ""):
+        """source is a PipeWire name. Empty means the computer's default microphone."""
+        self.source = source or pactl("get-default-source").strip()
+        if self.source in ("", MIC, f"{BUS}.monitor"):
+            raise MicMissing("No default microphone found. Set `mic` in the config; `pactl list short sources` shows the names.")
 
     def _find(self, name, *needles):
         for index, module, args in _modules():

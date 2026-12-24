@@ -188,14 +188,21 @@ class Camera:
         self._write("focus_absolute", best)
         return best
 
-    def lock(self, face=None):
+    def lock(self, face=None) -> bool:
         """Hold the current automatic picture: brightness, colour and focus. Takes about 20 seconds, person seated.
 
         The camera reports stale numbers while automatic, and jumps to them when switched to manual. So this
         measures the automatic picture and searches for settings that reproduce it. face is (x, y, w, h), for focus.
+        False, with nothing changed, if this camera does not have all the controls that needs.
         """
         with self._settling:
+            try:
+                self._read()
+            except (subprocess.CalledProcessError, OSError) as e:
+                log.warning("Not locking the camera: %s", (getattr(e, "stderr", None) or str(e)).strip())
+                return False
             self._lock(face)
+            return True
 
     def _lock(self, face):
         target = self._steady(window=2, least=5, most=15, tolerance=0.02)
