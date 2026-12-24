@@ -3,6 +3,10 @@
 **Teleport out of your video calls.** Touch two fingers to your forehead, hold for 0.4 seconds, and you vanish in a flash.
 Your chair is empty, but everyone can still hear you. Do it again to come back.
 
+[![Someone in a Google Meet call touches two fingers to their forehead, turns into a white flash and is gone, then comes back the same way](docs/media/slipring-demo.webp)](docs/media/slipring-demo.mp4)
+
+*Recorded live in Google Meet. [Watch the full clip with sound](docs/media/slipring-demo.mp4) (24 seconds, with bright flashes).*
+
 Slipring sits between your webcam and Google Meet as a virtual camera and microphone. Everything runs on your own computer.
 
 - **Gesture or hotkey** to vanish and appear
