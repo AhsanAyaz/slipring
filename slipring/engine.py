@@ -52,6 +52,7 @@ class Engine:
         self._matched = self._watched = -1e9
         self._hum = None
         self._sent_t, self._effect_failed = -1e9, False
+        self._mic_lock = threading.Lock()  # a check that began before a mute must not overwrite it
         self._mic_state = mic.state() if mic else MicState(False, False, "")
         self._toggled_by, self._toggled_at = None, -1e9
         self._notice, self._notice_until = "", -1e9
@@ -91,11 +92,13 @@ class Engine:
 
     def mute(self, muted: bool):
         """Mute the voice in the call. The effects are still heard."""
-        self._mic.mute_voice(muted)
-        self._mic_state = self._mic_state._replace(muted=muted)
+        with self._mic_lock:
+            self._mic.mute_voice(muted)
+            self._mic_state = self._mic_state._replace(muted=muted)
 
     def check_mic(self):
-        self._mic_state = self._mic.state()
+        with self._mic_lock:
+            self._mic_state = self._mic.state()
 
     def _tell(self, text: str, seconds: float = NOTICE):
         """Say something in the terminal and on the label."""

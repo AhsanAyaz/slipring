@@ -28,6 +28,9 @@ class Engine:
         self.log.append(("retake", patience))
         return self.accept
 
+    def check_mic(self):
+        pass
+
     def mute(self, muted):
         self.muted = muted
         self.log.append(("mute", muted))
@@ -273,3 +276,59 @@ def test_setup_problem_is_a_message_not_a_traceback(program, monkeypatch, capsys
     monkeypatch.setattr(cli, "_assemble", lambda: assemble)
     assert cli.main(["run"]) == 1
     assert "docs/setup.md" in capsys.readouterr().err
+
+
+@pytest.fixture
+def voice(monkeypatch):
+    """The virtual mic without Slipring, and the desktop notifications sent."""
+    class Voice:
+        muted, fails, told = False, None, []
+
+        def __init__(self, source):
+            if Voice.fails:
+                raise Voice.fails
+
+        def state(self):
+            return audio.MicState(Voice.muted, False, "")
+
+        def mute_voice(self, muted):
+            Voice.muted = muted
+    monkeypatch.setattr(audio, "VirtualMic", Voice)
+    monkeypatch.setattr(cli.subprocess, "run", lambda command, **k: Voice.told.append(command))
+    return Voice
+
+
+def test_mute_works_while_slipring_is_starting(program, voice, path):
+    server = Server({}, path)
+    try:
+        assert cli.main(["mute"]) == 0 and voice.muted is True
+        assert "starting" in send("toggle", path)["message"]
+    finally:
+        server.close()
+
+
+def test_a_failed_mute_hotkey_is_shown(program, voice):
+    voice.fails = subprocess.CalledProcessError(1, "pactl")
+    assert cli.main(["mute"]) == 1
+    assert voice.told and "NOT" in voice.told[0][-1]
+
+
+def test_a_failed_mute_hotkey_is_shown_while_running(program, voice, engine, monkeypatch):
+    monkeypatch.setattr(engine, "mute", lambda m: 1 / 0)
+    assert cli.main(["mute"]) == 1
+    assert voice.told and "NOT" in voice.told[0][-1]
+
+
+def test_mute_without_notifications_installed(program, voice, monkeypatch):
+    def missing(command, **k):
+        raise FileNotFoundError(command[0])
+    monkeypatch.setattr(cli.subprocess, "run", missing)
+    assert cli.main(["mute"]) == 0 and voice.muted is True
+
+
+def test_no_answer_is_a_message_and_never_a_second_toggle(program, voice, monkeypatch, capsys):
+    def silent(*a):
+        raise TimeoutError
+    monkeypatch.setattr(cli, "send", silent)
+    assert cli.main(["mute"]) == 1 and voice.muted is False
+    assert "did not answer" in capsys.readouterr().err

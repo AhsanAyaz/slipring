@@ -57,7 +57,7 @@ def assemble(settings: Config | None = None, say=print):
             voice = VirtualMic(settings.mic)
             voice.up()  # leaves an existing mute alone: opening the mic must be the user's own doing
             player = Player()
-        except (subprocess.CalledProcessError, OSError) as e:
+        except (subprocess.SubprocessError, OSError) as e:
             raise SetupError(f"The sound system did not answer: {e}. Is PipeWire running?") from e
         undo.append(player.close)
         blink = Blink()

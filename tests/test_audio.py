@@ -143,3 +143,36 @@ def test_our_own_virtual_mic_is_never_its_own_source(fake_pactl, monkeypatch):
     monkeypatch.setattr(audio, "pactl", lambda *a: "slipring_mic\n" if a == ("get-default-source",) else fake_pactl(*a))
     with pytest.raises(MicMissing, match="config"):
         VirtualMic("")
+
+
+def test_changing_mic_keeps_the_mute(fake_pactl):
+    VirtualMic("shure").up()
+    fake_pactl.muted = True
+    fake_pactl.calls.clear()
+    VirtualMic("webcam").up()
+    changes = [c for c in fake_pactl.calls if c[0] in ("load-module", "set-sink-input-mute")]
+    assert changes[0][1] == "module-loopback" and changes[1] == ("set-sink-input-mute", "41", "1")
+
+
+def test_a_mute_that_cannot_be_kept_leaves_the_voice_off(fake_pactl, monkeypatch):
+    VirtualMic("shure").up()
+    fake_pactl.muted = True
+
+    def no_new_link(*args):
+        if args[0] == "load-module":
+            fake_pactl.link_up = False
+        return fake_pactl(*args)
+    monkeypatch.setattr(audio, "pactl", no_new_link)
+    monkeypatch.setattr(audio, "APPEARS", 0.05, raising=False)
+    with pytest.raises(MicMissing, match="mute"):
+        VirtualMic("webcam").up()
+    assert not [m for m in fake_pactl.modules if m[1] == "module-loopback"]
+
+
+def test_a_hung_sound_system_counts_as_lost(mic, monkeypatch):
+    def run(command, timeout=None, **k):
+        assert timeout, "would wait forever"
+        raise subprocess.TimeoutExpired(command, timeout)
+    monkeypatch.undo()
+    monkeypatch.setattr(audio.subprocess, "run", run)
+    assert mic.state().lost

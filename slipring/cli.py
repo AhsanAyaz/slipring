@@ -26,6 +26,7 @@ def commands(engine) -> dict:
         return {"ok": ok, "message": f"Step out within {RETAKE_PATIENCE} seconds." if ok else "Not now: still starting."}
 
     def mute():
+        engine.check_mic()  # another program may have changed it
         muted = not engine.status()["mic_muted"]
         engine.mute(muted)
         return {"ok": True, "message": "Mic muted." if muted else "Mic live."}
@@ -71,7 +72,22 @@ def _end(label):
         label.kill()
 
 
-def _mute_without_slipring() -> int:
+def _notify(text: str):
+    """For a hotkey: it has no terminal to print to."""
+    if not sys.stdout.isatty():
+        try:
+            subprocess.run(["notify-send", "Slipring", text], check=False)
+        except OSError:
+            pass
+
+
+def _mute_failed(why) -> int:
+    print(why, file=sys.stderr)
+    _notify(f"The mic was NOT changed. {why}")
+    return 1
+
+
+def _mute_without_slipring(why: str) -> int:
     """The virtual mic outlives Slipring, so its mute key must too."""
     from . import audio, config
     try:
@@ -80,13 +96,11 @@ def _mute_without_slipring() -> int:
         if state.lost:
             raise NotRunning
         mic.mute_voice(not state.muted)
-    except (NotRunning, config.ConfigError, RuntimeError) as e:
-        print(e, file=sys.stderr)
-        return 1
-    text = f"Slipring is not running. Slipring-Mic is now {'LIVE' if state.muted else 'MUTED'}."
+    except (config.ConfigError, RuntimeError, subprocess.SubprocessError, OSError) as e:
+        return _mute_failed(e)
+    text = f"{why} Slipring-Mic is now {'LIVE' if state.muted else 'MUTED'}."
     print(text)
-    if not sys.stdout.isatty():  # pressed as a hotkey: there is no label to look at
-        subprocess.run(["notify-send", "Slipring", text], check=False)
+    _notify(text)
     return 0
 
 
@@ -143,9 +157,16 @@ def main(arguments=None) -> int:
         answer = send(arguments[0], SOCKET)
     except NotRunning as e:
         if arguments[0] == "mute":
-            return _mute_without_slipring()
+            return _mute_without_slipring("Slipring is not running.")
         print(e, file=sys.stderr)
         return 1
+    except (OSError, ValueError):  # it may still have acted, so never try a mute again here
+        text = "Slipring did not answer. Check the label, or restart it."
+        print(text, file=sys.stderr)
+        _notify(text)
+        return 1
+    if arguments[0] == "mute" and not answer["ok"]:
+        return _mute_without_slipring("Slipring is starting.") if answer.get("starting") else _mute_failed(answer["message"])
     if arguments[0] == "status" and answer["ok"]:
         print(f"{answer['state']}, mic {'muted' if answer['mic_muted'] else 'live'}, {answer['fps']} pictures a second")
         print(*answer["warnings"], sep="\n", end="\n" if answer["warnings"] else "")
