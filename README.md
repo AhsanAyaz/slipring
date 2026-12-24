@@ -58,6 +58,8 @@ You start invisible. **Your mic is live the whole time.**
 ## If something goes wrong
 - **Slipring stops during a call:** the call keeps your voice. Choose your real camera, or run `slipring run` again.
 - **No voice after quitting:** a mute outlives Slipring. Run `slipring mute`, or choose your real mic in the call.
+- **No beep after stepping out:** after 12 seconds, the terminal and the label say what is in the way and where in the picture:
+  something shaped like a person, or something moving.
 - **"The camera is in use":** the message names the program. Close it there.
 - **You moved something, or the light changed a lot:** take a new room photo.
 - **The virtual camera is missing after a kernel update:** restart the computer.

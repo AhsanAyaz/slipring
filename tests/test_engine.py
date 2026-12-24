@@ -396,3 +396,19 @@ def test_slow_hand_tracking_does_not_slow_output():
     assert len(Sink.times) == pytest.approx(60, abs=4)
     assert np.percentile(np.diff(Sink.times), 90) < 0.045
     assert results["fps"] == pytest.approx(30, abs=2)
+
+
+def test_start_explains_why_there_is_no_photo_yet(blink):
+    rig = Rig(blink)
+    rig.run(40)          # seated and locked, but nobody steps out
+    before = len(rig.said)
+    rig.run(8 * 30)
+    assert not any("someone" in s for s in rig.said[before:])  # time to walk out first
+    rig.run(8 * 30)
+    hints = [s for s in rig.said[before:] if "someone" in s]
+    assert len(hints) == 1 and any("someone" in w for w in rig.engine.status()["warnings"])
+    rig.run(20 * 30)
+    assert 2 <= len([s for s in rig.said if "someone" in s]) <= 4  # repeated, not a flood
+    rig.camera.frame = EMPTY
+    rig.run(45)
+    assert rig.state == "GONE" and not any("someone" in w for w in rig.engine.status()["warnings"])

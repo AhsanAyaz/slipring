@@ -34,15 +34,35 @@ def _median5(p):
     return high(b, low(c, e))
 
 
+def _where(spots: np.ndarray) -> str:
+    """The part of the picture that most of these points are in."""
+    ys, xs = np.nonzero(spots)
+    y, x = np.median(ys) / spots.shape[0], np.median(xs) / spots.shape[1]
+    row = "top" if y < 1 / 3 else "bottom" if y > 2 / 3 else ""
+    column = "left" if x < 1 / 3 else "right" if x > 2 / 3 else ""
+    return " ".join(filter(None, (row, column))) or "middle"
+
+
 class RoomCapture:
     def __init__(self):
+        self.blocked = ""  # what the last picture had against it, for the user
         self._since, self._first, self._kept = None, None, []
 
     def update(self, frame: np.ndarray, matte: np.ndarray, t: float) -> np.ndarray | None:
         """Feed every frame. Returns the photo once the room has been empty and still for a second."""
         tiles = cv2.resize(frame, (48, 27), interpolation=cv2.INTER_AREA).astype(np.int16)
-        empty = (matte > 0.5).mean() <= PERSON
-        if not empty or self._first is None or (abs(tiles - self._first).max(2) > MOVED).sum() > RESTLESS:
+        someone = matte > 0.5
+        empty = someone.mean() <= PERSON
+        moving = abs(tiles - self._first).max(2) > MOVED if self._first is not None else np.zeros((27, 48), bool)
+        if not empty:
+            self.blocked = f"I still see someone, or something shaped like a person, at the {_where(someone)} of the picture."
+        elif moving.mean() > 0.5:
+            self.blocked = "The whole picture keeps changing: the camera is moving, or the light is."
+        elif moving.sum() > RESTLESS:
+            self.blocked = f"Something keeps moving at the {_where(moving)} of the picture."
+        elif self._since is not None and t - self._since >= STILL / 2:
+            self.blocked = ""
+        if not empty or self._first is None or moving.sum() > RESTLESS:
             self._since, self._first, self._kept = (t if empty else None), (tiles if empty else None), []
             return None
         if t - self._since >= len(self._kept) * STILL / 5:

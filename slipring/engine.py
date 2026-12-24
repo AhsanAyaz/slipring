@@ -22,6 +22,7 @@ OUTLINE_FRESH = 0.15  # seconds; an older outline would not fit the body, so fad
 MATCH_EVERY, WATCH_EVERY = 0.2, 0.5
 MIC_EVERY = 2.0
 SETTLED = 1.5         # seconds in which the gesture cannot undo the hotkey, or the other way round
+HINT_AFTER, HINT_EVERY = 12.0, 10.0  # seconds of waiting for an empty room before saying what is in the way
 NOTICE = 8.0          # seconds a message stays on the label
 SEATED_SHARE, SEATED_FOR = 0.03, 1.0
 CARD = (46, 38, 32)
@@ -47,7 +48,7 @@ class Engine:
         self._match, self._changed, self._watch = None, False, ChangeWatch()
         self._pair = (None, None, -1e9)    # a frame, its own outline, and when it was taken
         self._visible, self._seated_since, self._locked = True, None, False
-        self._capture, self._give_up = None, float("inf")
+        self._capture, self._give_up, self._hint_at = None, float("inf"), float("inf")
         self._matched = self._watched = -1e9
         self._hum = None
         self._sent_t, self._effect_failed = -1e9, False
@@ -83,6 +84,7 @@ class Engine:
         if self._photo is None or not self._matte.healthy or (self._visible and not patience):
             return False
         self._give_up = self._clock.now() + (patience or 5)
+        self._hint_at = self._clock.now() + HINT_AFTER
         self._capture = RoomCapture()
         self._tell("Step out of the picture for a new room photo. Wait for the beep.", max(patience, NOTICE))
         return True
@@ -253,6 +255,7 @@ class Engine:
         columns = np.flatnonzero((person[rows[0]:rows[0] + 90] > 0.5).any(0))  # the head
         if self._camera.lock((2 * int(columns.mean()) - 140, top + 60, 280, 300)) is False:
             self._say("This camera's settings cannot be locked, so the room may change brightness a little when you vanish.")
+        self._hint_at = self._clock.now() + HINT_AFTER
         self._locked, self._capture = True, RoomCapture()
         self._say("Now step out of the picture and put the chair back. Wait for the beep.")
 
@@ -260,7 +263,11 @@ class Engine:
         first = self._photo is None
         photo = capture.update(frame, person, t)
         if photo is None:
+            if capture.blocked and self._clock.now() >= self._hint_at:
+                self._hint_at = self._clock.now() + HINT_EVERY
+                self._tell(f"No room photo yet. {capture.blocked}")
             return
+        self._notice_until = -1e9
         self._capture, self._match, self._watch, self._changed = None, RoomMatch(photo), ChangeWatch(), False
         self._matched = -1e9
         self._photo = photo

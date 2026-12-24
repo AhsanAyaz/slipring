@@ -125,3 +125,31 @@ def test_change_warning_ignores_the_person():
     live[200:, 600:1300] = 255
     watch = ChangeWatch()
     assert not any(watch.update(live, SCENE, person(300, 650), i / 10) for i in range(50))
+
+
+def test_says_where_it_still_sees_someone():
+    capture = RoomCapture()
+    feed(capture, person(0, 60, 440), 1)
+    assert "someone" in capture.blocked and "bottom left" in capture.blocked
+
+
+def test_says_where_something_moves():
+    def curtain(i):
+        f = FRAMES[0].copy()
+        f[0:300, 1600 + 40 * (i % 4):1720 + 40 * (i % 4)] = 250
+        return f
+    capture = RoomCapture()
+    feed(capture, NOBODY, 1, frame=curtain)
+    assert "moving" in capture.blocked and "top right" in capture.blocked
+
+
+def test_says_when_the_whole_picture_changes():
+    capture = RoomCapture()
+    feed(capture, NOBODY, 1, frame=lambda i: np.full(SHAPE, 60 + 20 * (i % 3), np.uint8))
+    assert "whole picture" in capture.blocked
+
+
+def test_nothing_blocks_an_empty_still_room():
+    capture = RoomCapture()
+    feed(capture, NOBODY, 0.5)
+    assert capture.blocked == ""
