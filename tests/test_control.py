@@ -9,7 +9,7 @@ from contextlib import contextmanager
 
 import pytest
 
-from slipring import audio, cli, config
+from slipring import audio, cameras, cli, config
 from slipring.control import AlreadyRunning, NotRunning, Server, send
 from slipring.config import SetupError
 from slipring.indicator import describe, stopped
@@ -135,30 +135,58 @@ def program(path, tmp_path, monkeypatch):
     @contextmanager
     def assemble(settings, say):
         events.append("camera open")
+        engine.camera = settings.camera
         try:
             yield engine
         finally:
             events.append("camera restored")
     monkeypatch.setattr(cli, "_assemble", lambda: assemble)
     monkeypatch.setattr(cli, "SOCKET", path)
+    monkeypatch.setattr(cameras, "found", lambda: [("Webcam", "/dev/video5")])
     monkeypatch.setattr(config, "HOME", tmp_path / "config")
     monkeypatch.setattr(cli, "_start_label", lambda settings: None)
     return engine, events
 
 
+def quit_when_up(path):
+    """Send quit as soon as the program answers, however busy the computer is."""
+    def keep_trying():
+        for _ in range(200):
+            try:
+                if send("quit", path)["ok"]:
+                    return
+            except NotRunning:
+                pass
+            time.sleep(0.05)
+    threading.Thread(target=keep_trying, daemon=True).start()
+
+
 def test_quit_restores_the_camera(program, path):
     _, events = program
-    threading.Thread(target=lambda: (time.sleep(0.5), send("quit", path))).start()
+    quit_when_up(path)
     assert cli.main(["run"]) == 0
     assert events == ["camera open", "camera restored"] and not path.exists()
 
 
 def test_run_creates_the_settings_and_reminds(program, path, tmp_path, capsys):
-    threading.Thread(target=lambda: (time.sleep(0.5), send("quit", path))).start()
+    quit_when_up(path)
     cli.main(["run"])
     said = capsys.readouterr().out.lower()
     assert "headphones" in said and "tracking" in said
     assert (tmp_path / "config/config.toml").exists()
+
+
+def test_run_uses_the_only_camera(program, path):
+    quit_when_up(path)
+    cli.main(["run"])
+    assert program[0].camera == "/dev/video5"
+
+
+def test_camera_command_saves_the_choice(program, monkeypatch, capsys):
+    monkeypatch.setattr(cameras, "_terminal", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "1")
+    assert cli.main(["camera"]) == 0
+    assert config.load(config.HOME).camera == "/dev/video5" and "Webcam" in capsys.readouterr().out
 
 
 def test_bad_config_stops_before_the_camera(program, tmp_path, capsys):
@@ -229,7 +257,7 @@ class Label:
 def test_a_stuck_label_does_not_break_quitting(program, path, monkeypatch):
     label = Label()
     monkeypatch.setattr(cli, "_start_label", lambda s: label)
-    threading.Thread(target=lambda: (time.sleep(0.5), send("quit", path))).start()
+    quit_when_up(path)
     assert cli.main(["run"]) == 0
     assert label.lines[-1] == {"quit": True} and label.killed
 

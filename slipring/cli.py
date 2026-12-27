@@ -1,4 +1,4 @@
-"""The slipring command: run | toggle | retake | mute | status | quit"""
+"""The slipring command: run | camera | toggle | retake | mute | status | quit"""
 import json
 import signal
 import subprocess
@@ -91,7 +91,7 @@ def _mute_without_slipring() -> int:
 
 
 def run() -> int:
-    from . import config
+    from . import cameras, config
     from .audio import MicMissing
     from .camera import CameraBusy, CameraMissing
 
@@ -105,6 +105,7 @@ def run() -> int:
         print(e, file=sys.stderr)
         return 1
     try:
+        settings.camera = cameras.choose(settings.camera, config.HOME)
         with _assemble()(settings, say=lambda text: print(text, flush=True)) as engine:
             for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
                 signal.signal(number, lambda *_: engine.stop())
@@ -132,10 +133,28 @@ def run() -> int:
     return 0
 
 
+def choose_camera() -> int:
+    from . import cameras, config
+    try:
+        config.create(config.HOME)
+        cameras.ask(config.HOME, current=config.load(config.HOME).camera)
+    except (config.ConfigError, config.SetupError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    try:
+        send("status", SOCKET)
+        print("Slipring is running. The new camera is used the next time you start it.")
+    except NotRunning:
+        pass
+    return 0
+
+
 def main(arguments=None) -> int:
     arguments = sys.argv[1:] if arguments is None else arguments
     if arguments == ["run"]:
         return run()
+    if arguments == ["camera"]:
+        return choose_camera()
     if len(arguments) != 1 or arguments[0] not in ("toggle", "retake", "mute", "status", "quit"):
         print(__doc__, file=sys.stderr)
         return 2

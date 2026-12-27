@@ -40,7 +40,8 @@ Then follow [docs/setup.md](docs/setup.md) for the virtual camera, the `slipring
 
 ## Before a meeting (about a minute)
 1. Set your lights and chair. Turn off any tracking the camera does itself. Put your headphones on.
-2. Close whatever is using the webcam, then run `slipring run`.
+2. Close whatever is using the webcam, then run `slipring run`. The first time, it asks which
+   camera to use if you have several.
 3. Sit still while the camera settles, step out when told, and come back after the beep.
 4. In the call choose camera **Slipring**, mic **Slipring-Mic**, and **your headphones as speaker**. Never pick a speaker with
    Slipring in its name: the call would hear itself. If the camera is not listed, reload the page.
@@ -51,6 +52,7 @@ You start invisible. **Your mic is live the whole time.**
 | | |
 |---|---|
 | Two fingertips together at the forehead or temple, held 0.4 s | Vanish or appear |
+| `slipring camera` | Choose another camera |
 | `slipring toggle` | The same, even if the gesture is not seen |
 | `slipring retake` | New room photo; 30 seconds to step out |
 | `slipring mute` | Mute or unmute your voice; the effects are still heard. Works after Slipring has stopped, too |
@@ -64,6 +66,8 @@ You start invisible. **Your mic is live the whole time.**
 - **No voice after quitting:** a mute outlives Slipring. Run `slipring mute`, or choose your real mic in the call.
 - **No beep after stepping out:** after 12 seconds, the terminal and the label say what is in the way and where in the picture:
   something shaped like a person, or something moving.
+- **It stays at "look at the screen":** after about 12 seconds Slipring names the camera it is using. If it is the wrong one, stop
+  Slipring and run `slipring camera`.
 - **"The camera is in use":** the message names the program. Close it there.
 - **You moved something, or the light changed a lot:** take a new room photo.
 - **The virtual camera is missing after a kernel update:** restart the computer.

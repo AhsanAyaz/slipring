@@ -103,7 +103,7 @@ class Camera:
             time.sleep(0.02)
         if self._newest is None:
             self._stop()
-            raise CameraMissing(f"No picture from {device}. Is the camera plugged in and awake?")
+            raise CameraMissing(f"No picture from {device}. Is the camera plugged in and awake? To use another one, run: slipring camera")
         if saved.exists():  # a previous run was killed while locked. Not before this point: the camera may be another's
             self.restore()
 

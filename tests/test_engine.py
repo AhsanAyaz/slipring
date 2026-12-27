@@ -100,7 +100,7 @@ class Rig:
     def __init__(self, blink):
         self.camera, self.matte, self.player, self.clock, self.said = Camera(), Matte(), Player(), Clock(), []
         self.engine = Engine(self.camera, self.matte, Watcher, blink, self.player, None, self.clock,
-                             mic=Mic(), say=self.said.append)
+                             mic=Mic(), say=self.said.append, camera_name="Capture Card")
         self.sent = []
 
     def run(self, n, each=None):
@@ -412,3 +412,18 @@ def test_start_explains_why_there_is_no_photo_yet(blink):
     rig.camera.frame = EMPTY
     rig.run(45)
     assert rig.state == "GONE" and not any("someone" in w for w in rig.engine.status()["warnings"])
+
+
+@pytest.mark.parametrize("picture, said", [(EMPTY, "Nobody"), (np.zeros_like(EMPTY), "black")])
+def test_start_names_the_camera_if_nobody_is_in_the_picture(blink, picture, said):
+    rig = Rig(blink)
+    rig.camera.frame = picture
+    rig.run(8 * 30)
+    assert not any("Capture Card" in s for s in rig.said)  # time to sit down first
+    rig.run(8 * 30)
+    hints = [s for s in rig.said if "Capture Card" in s]
+    assert len(hints) == 1 and said in hints[0] and "slipring camera" in hints[0]
+    assert hints[0] in rig.engine.status()["warnings"]
+    rig.camera.frame = SEATED
+    rig.run(40)
+    assert rig.camera.locked is not None and hints[0] not in rig.engine.status()["warnings"]

@@ -1,5 +1,7 @@
 """Settings and sound files in ~/.config/slipring.   python -m slipring.config creates them."""
+import json
 import os
+import re
 import subprocess
 import tomllib
 import wave
@@ -28,7 +30,8 @@ indicator_corner = "top-right"
 # Which screen shows it: "all", or one name from `hyprctl monitors`, such as the one you never share
 indicator_monitor = "all"
 
-camera = "/dev/video0"
+# Your webcam. `slipring camera` lets you choose it. Empty means the only one there is, or ask if there are several.
+camera = ""
 # Your microphone: a name from `pactl list short sources`. Empty means the computer's default one.
 mic = ""
 '''
@@ -49,7 +52,7 @@ class Config:
     hold: float = 0.4
     indicator_corner: str = "top-right"
     indicator_monitor: str = "all"
-    camera: str = "/dev/video0"
+    camera: str = ""
     mic: str = ""
 
 
@@ -85,6 +88,19 @@ def create(home: Path = HOME):
             with wave.open(str(path), "wb") as w:
                 w.setnchannels(1), w.setsampwidth(2), w.setframerate(sounds.RATE)
                 w.writeframes((make() * 32767).round().astype("<i2").tobytes())
+
+
+def save_camera(path: str, home: Path = HOME):
+    """Change only the camera in the settings file."""
+    file = (home / "config.toml").resolve()  # it may be a link into someone's dotfiles
+    text = file.read_text() if file.exists() else ""
+    line = f"camera = {json.dumps(path, ensure_ascii=False)}"
+    text, changed = re.subn(r"^[ \t]*camera[ \t]*=.*$", lambda _: line, text, count=1, flags=re.M)
+    if not changed:
+        text = f"{text.rstrip()}\n{line}\n".lstrip()
+    part = file.with_suffix(".part")
+    part.write_text(text)
+    part.replace(file)
 
 
 def load(home: Path = HOME) -> Config:

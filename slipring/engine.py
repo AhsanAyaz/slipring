@@ -22,9 +22,10 @@ OUTLINE_FRESH = 0.15  # seconds; an older outline would not fit the body, so fad
 MATCH_EVERY, WATCH_EVERY = 0.2, 0.5
 MIC_EVERY = 2.0
 SETTLED = 1.5         # seconds in which the gesture cannot undo the hotkey, or the other way round
-HINT_AFTER, HINT_EVERY = 12.0, 10.0  # seconds of waiting for an empty room before saying what is in the way
+HINT_AFTER, HINT_EVERY = 12.0, 10.0  # seconds of waiting for a person, or for an empty room, before saying what is wrong
 NOTICE = 8.0          # seconds a message stays on the label
 SEATED_SHARE, SEATED_FOR = 0.03, 1.0
+BLACK = 8             # a picture with nothing brighter than this shows nothing
 CARD = (46, 38, 32)
 log = logging.getLogger(__name__)
 
@@ -35,10 +36,10 @@ class Clock:
 
 class Engine:
     def __init__(self, camera, matte, watcher, blink, player, sink, clock=Clock(), *, mic=None, hold: float = 0.4,
-                 vanish=None, arrive=None, say=print):
+                 vanish=None, arrive=None, say=print, camera_name: str = "the camera"):
         """watcher is called with the function that receives gesture events, and returns the running watcher."""
         self._camera, self._matte, self._blink, self._player, self._sink = camera, matte, blink, player, sink
-        self._clock, self._mic, self._say = clock, mic, say
+        self._clock, self._mic, self._say, self._camera_name = clock, mic, say, camera_name
         self._sounds = {"vanish": sounds.vanish() if vanish is None else vanish,
                         "arrive": sounds.arrive() if arrive is None else arrive,
                         "hum": sounds.hum(hold), "ready": sounds.ready()}
@@ -48,7 +49,7 @@ class Engine:
         self._match, self._changed, self._watch = None, False, ChangeWatch()
         self._pair = (None, None, -1e9)    # a frame, its own outline, and when it was taken
         self._visible, self._seated_since, self._locked = True, None, False
-        self._capture, self._give_up, self._hint_at = None, float("inf"), float("inf")
+        self._capture, self._give_up, self._hint_at = None, float("inf"), clock.now() + HINT_AFTER
         self._matched = self._watched = -1e9
         self._hum = None
         self._sent_t, self._effect_failed = -1e9, False
@@ -230,7 +231,7 @@ class Engine:
         share = float((person > 0.5).mean())
         self._visible = share > PERSON
         if not self._locked:
-            self._settle(person, share, t)
+            self._settle(frame, person, share, t)
         elif capture := self._capture:  # the output thread may give up on it at any moment
             self._try_photo(capture, frame, person, t)
         if self._match and t - self._matched >= MATCH_EVERY:
@@ -241,14 +242,20 @@ class Engine:
             self._watched = t
             self._changed = self._watch.update(frame, self._photo, person, t)
 
-    def _settle(self, person, share, t):
+    def _settle(self, frame, person, share, t):
         """Wait for someone to sit down, then lock the camera on them."""
         if share < SEATED_SHARE:
             self._seated_since = None
+            if self._clock.now() >= self._hint_at:
+                self._hint_at = self._clock.now() + HINT_EVERY
+                seen = "The picture is black" if frame[::8, ::8].max() <= BLACK else "Nobody is in the picture"
+                self._tell(f'{seen}. Slipring is using "{self._camera_name}". To choose another camera, '
+                           "stop Slipring and run: slipring camera")
             return
         self._seated_since = self._seated_since or t
         if t - self._seated_since < SEATED_FOR:
             return
+        self._notice_until = -1e9
         self._say("Settling the camera, about 25 seconds. Stay seated and keep still.")
         rows = np.flatnonzero((person > 0.5).any(1))
         top = 2 * int(rows[0])

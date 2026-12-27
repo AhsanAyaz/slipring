@@ -28,7 +28,7 @@ def tone(path, seconds=0.5, silence=0.0, level=0.1, rate=44100, channels=2):
 
 def test_created_files_give_the_built_in_sounds(home):
     c = config.load(home)
-    assert c.hold == 0.4 and c.camera == "/dev/video0"
+    assert c.hold == 0.4 and c.camera == ""
     assert c.vanish == pytest.approx(sounds.vanish(), abs=0.01)
     assert c.arrive == pytest.approx(sounds.arrive(), abs=0.01)
 

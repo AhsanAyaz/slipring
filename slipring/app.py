@@ -2,12 +2,12 @@
 import logging
 import subprocess
 from contextlib import contextmanager
-from pathlib import Path
 
+from . import cameras
 from .audio import Player, VirtualMic
 from .blink import H, W, Blink
 from .camera import Camera
-from .config import Config, SetupError, load
+from .config import HOME, Config, SetupError, load
 from .engine import Engine
 from .hands import MODELS, HandWatcher
 from .matte import Matte
@@ -25,10 +25,7 @@ class Sink:
 
 
 def _output_name() -> str | None:
-    try:
-        return Path(f"/sys/class/video4linux/{Path(OUTPUT).name}/name").read_text().strip()
-    except OSError:
-        return None
+    return cameras.name(OUTPUT)
 
 
 def _check():
@@ -44,7 +41,9 @@ def _check():
 @contextmanager
 def assemble(settings: Config | None = None, say=print):
     """A ready Engine. Call its run() on this same thread. The virtual mic stays up afterwards, so a call keeps its voice."""
-    settings = settings or load()
+    if settings is None:
+        settings = load()
+        settings.camera = cameras.choose(settings.camera, HOME)
     _check()
     undo = []
     try:
@@ -65,7 +64,8 @@ def assemble(settings: Config | None = None, say=print):
         sink = Sink()
         undo.append(sink.close)
         yield Engine(cam, Matte(), lambda on_event: HandWatcher(on_event, hold=settings.hold), blink, player, sink,
-                     mic=voice, hold=settings.hold, vanish=settings.vanish, arrive=settings.arrive, say=say)
+                     mic=voice, hold=settings.hold, vanish=settings.vanish, arrive=settings.arrive, say=say,
+                     camera_name=cameras.name(settings.camera) or settings.camera)
     finally:
         for close in undo:  # the camera first: its settings matter most
             try:
