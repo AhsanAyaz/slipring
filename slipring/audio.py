@@ -7,6 +7,7 @@ import itertools
 import json
 import subprocess
 import threading
+import time
 from typing import NamedTuple
 
 import numpy as np
@@ -16,6 +17,8 @@ from .sounds import RATE
 BUS = "slipring_bus"
 MIC = "slipring_mic"
 BLOCK = RATE // 100
+ANSWERS = 3    # seconds before the sound system counts as hung
+APPEARS = 1.0  # seconds a new voice link may take to show up
 
 
 class MicMissing(RuntimeError):
@@ -32,7 +35,7 @@ LOST = "The call cannot hear you: the voice link is down. Pick your real mic in 
 
 
 def pactl(*args) -> str:
-    return subprocess.run(["pactl", *args], check=True, capture_output=True, text=True).stdout
+    return subprocess.run(["pactl", *args], check=True, capture_output=True, text=True, timeout=ANSWERS).stdout
 
 
 def _modules():
@@ -59,15 +62,34 @@ class VirtualMic:
             raise MicMissing(f"Microphone not found: {self.source}. Plug it in, or set `mic` in the config.")
         if not self._find("module-null-sink", f"sink_name={BUS}"):
             pactl("load-module", "module-null-sink", f"sink_name={BUS}", "sink_properties=device.description=Slipring-internal-do-not-use")
-        link = self._find("module-loopback", f"sink={BUS}")
+        link, muted = self._find("module-loopback", f"sink={BUS}"), False
         if link and not self._find("module-loopback", f"sink={BUS}", f"source={self.source}"):
+            muted = self.state().muted
             pactl("unload-module", link)
             link = None
         if not link:
             pactl("load-module", "module-loopback", f"source={self.source}", f"sink={BUS}", "latency_msec=20")
+            if muted:
+                self._keep_muted()
         if not self._find("module-remap-source", f"source_name={MIC}"):
             pactl("load-module", "module-remap-source", f"master={BUS}.monitor", f"source_name={MIC}",
                   "source_properties=device.description=Slipring-Mic")
+
+    def _keep_muted(self):
+        """Carry a mute over to a new voice link, or take the link away: it must never open by itself."""
+        end = time.monotonic() + APPEARS
+        while True:
+            try:
+                return self.mute_voice(True)
+            except (RuntimeError, subprocess.SubprocessError):
+                if time.monotonic() > end:
+                    break
+            time.sleep(0.02)
+        link = self._find("module-loopback", f"sink={BUS}")
+        if link:
+            pactl("unload-module", link)
+        raise MicMissing("Your mute could not be carried over to the new microphone, so your voice is off. "
+                         "Starting Slipring again turns it on.")
 
     def down(self):
         for name, needle in (("module-remap-source", f"source_name={MIC}"), ("module-loopback", f"sink={BUS}"),
@@ -89,7 +111,7 @@ class VirtualMic:
                           if str(e.get("owner_module")) == link), "nothing")
             strangers = sorted({e["properties"].get("application.name") or "Another program" for e in playing
                                 if e is not ours and e["sink"] == ours["sink"]} - {"pw-cat"})
-        except (subprocess.CalledProcessError, OSError, ValueError, KeyError):
+        except (subprocess.SubprocessError, OSError, ValueError, KeyError):
             return MicState(False, True, LOST)
         problem = ""
         if heard != self.source:

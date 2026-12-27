@@ -332,6 +332,26 @@ def test_mic_problems_reach_the_status(rig):
     assert rig.engine.status()["mic_lost"] and "The call cannot hear you" in rig.engine.status()["warnings"]
 
 
+def test_a_mic_check_cannot_undo_a_newer_mute(rig):
+    mic, reading, finish = rig.engine._mic, threading.Event(), threading.Event()
+
+    def slow_state():
+        before = mic.now
+        reading.set()
+        finish.wait(2)
+        return before
+    mic.state = slow_state
+    check = threading.Thread(target=rig.engine.check_mic)
+    check.start()
+    assert reading.wait(2)
+    mute = threading.Thread(target=rig.engine.mute, args=(True,))
+    mute.start()
+    mute.join(0.2)
+    finish.set()
+    check.join(2), mute.join(2)
+    assert mic.now.muted and rig.engine.status()["mic_muted"]
+
+
 def test_dead_effect_player_warns(rig):
     rig.player.healthy = False
     assert any("sound" in w.lower() for w in rig.engine.status()["warnings"])

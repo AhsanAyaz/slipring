@@ -22,7 +22,7 @@ class AlreadyRunning(RuntimeError):
 
 def send(command: str, path: Path = SOCKET) -> dict:
     with socket.socket(socket.AF_UNIX) as s:
-        s.settimeout(5)
+        s.settimeout(10)  # longer than a mute takes to give up on a hung sound system
         try:
             s.connect(str(path))
         except (FileNotFoundError, ConnectionRefusedError):
@@ -66,6 +66,8 @@ class Server:
                     pass
 
     def _answer(self, line):
+        if not self._commands:
+            return {"ok": False, "starting": True, "message": "Slipring is still starting. Try again in a moment."}
         try:
             command = json.loads(line)["command"]
             act = self._commands[command]
